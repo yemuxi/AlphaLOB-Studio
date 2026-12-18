@@ -1137,3 +1137,161 @@ class TestWave2SplitsAndModelsAntiLeakage:
                 f"walk-forward with allow_test=False: expected {len(expected_val_dates)} dates, "
                 f"got {len(got_dates)} dates."
             )
+
+    def test_run_ablation_study_multifold_per_fold_test_isolation_and_consistency(self) -> None:
+        """Adversarial R2 verification of D1 fix:
+        1. Mutating final holdout dates (> max(folds[-1].val_dates)) leaves allow_test=False
+           predictions_df & ablation_df bit-for-bit identical.
+        2. Mutating dates > max(folds[0].val_dates) (including folds[0].test_dates) leaves
+           fold 0's validation predictions bit-for-bit identical in a multi-fold run.
+        3. allow_test=True emits all 3 folds' val & test dates, with val rows bit-for-bit
+           identical to allow_test=False.
+        4. Missing fold data raises ValueError rather than silently dropping a fold.
+        """
+        panel, base_cols, rl_cols, dates = _make_model_panel(n_days=130, n_stocks=12, seed=707)
+        all_cols = base_cols + rl_cols
+        folds = purged_walk_forward(
+            dates,
+            train_days=50,
+            val_days=20,
+            test_days=20,
+            horizon=3,
+            embargo=2,
+            step_days=20,
+        )
+        assert len(folds) == 3
+
+        fast_cfg = {
+            "seed": 42,
+            "walk_forward": {"horizon_days": 3, "embargo_days": 2},
+            "ridge": {"alphas": [1.0, 10.0]},
+            "lightgbm": {
+                "num_leaves_grid": [7],
+                "learning_rate_grid": [0.05],
+                "n_estimators": 20,
+                "early_stopping_rounds": 5,
+                "min_child_samples": 5,
+                "n_jobs": 1,
+            },
+            "gru": {
+                "seq_len": 5,
+                "hidden_dim": 8,
+                "max_epochs": 2,
+                "early_stopping_patience": 2,
+                "use_cuda": False,
+            },
+        }
+
+        base_preds, base_ablation = run_ablation_study(
+            panel,
+            base_feature_cols=base_cols,
+            rl_feature_cols=rl_cols,
+            splits=folds,
+            cfg=fast_cfg,
+            allow_test=False,
+        )
+
+        # 1. Corrupt all dates strictly after final fold's max(val_dates) (includes final test holdout)
+        final_val_max = max(folds[-1].val_dates)
+        assert min(folds[-1].test_dates) > final_val_max
+        panel_corrupt_final = panel.with_columns(
+            [
+                pl.when(pl.col("date") > final_val_max)
+                .then(pl.lit(1e9 if i % 2 == 0 else -1e9))
+                .otherwise(pl.col(c))
+                .alias(c)
+                for i, c in enumerate(all_cols)
+            ]
+            + [
+                pl.when(pl.col("date") > final_val_max)
+                .then(pl.lit(1e6))
+                .otherwise(pl.col("label"))
+                .alias("label")
+            ]
+        )
+        corrupt_final_preds, corrupt_final_ablation = run_ablation_study(
+            panel_corrupt_final,
+            base_feature_cols=base_cols,
+            rl_feature_cols=rl_cols,
+            splits=folds,
+            cfg=fast_cfg,
+            allow_test=False,
+        )
+        assert_frame_equal(base_preds, corrupt_final_preds, check_exact=True, check_dtypes=True)
+        assert_frame_equal(base_ablation, corrupt_final_ablation, check_exact=True, check_dtypes=True)
+
+        # 2. Per-fold isolation: corrupt all dates > max(folds[0].val_dates) (includes folds[0].test_dates)
+        fold0_val_max = max(folds[0].val_dates)
+        assert min(folds[0].test_dates) > fold0_val_max
+        panel_corrupt_after_f0 = panel.with_columns(
+            [
+                pl.when(pl.col("date") > fold0_val_max)
+                .then(pl.lit(1e9 if i % 2 == 0 else -1e9))
+                .otherwise(pl.col(c))
+                .alias(c)
+                for i, c in enumerate(all_cols)
+            ]
+            + [
+                pl.when(pl.col("date") > fold0_val_max)
+                .then(pl.lit(1e6))
+                .otherwise(pl.col("label"))
+                .alias("label")
+            ]
+        )
+        corrupt_f0_preds, _ = run_ablation_study(
+            panel_corrupt_after_f0,
+            base_feature_cols=base_cols,
+            rl_feature_cols=rl_cols,
+            splits=folds,
+            cfg=fast_cfg,
+            allow_test=False,
+        )
+        f0_val_dates = folds[0].val_dates
+        assert_frame_equal(
+            base_preds.filter(pl.col("date").is_in(f0_val_dates)),
+            corrupt_f0_preds.filter(pl.col("date").is_in(f0_val_dates)),
+            check_exact=True,
+            check_dtypes=True,
+        )
+
+        # 3. Multi-fold allow_test=True preserves all val + test dates and matches allow_test=False val rows
+        all_preds, all_ablation = run_ablation_study(
+            panel,
+            base_feature_cols=base_cols,
+            rl_feature_cols=rl_cols,
+            splits=folds,
+            cfg=fast_cfg,
+            allow_test=True,
+            eval_test=True,
+        )
+        validate_polars_schema(all_preds, PREDICTION_SCHEMA)
+        assert set(all_preds["split"].unique().to_list()) == {"val", "test"}
+        assert all_ablation.height == 8
+        assert_frame_equal(
+            base_preds,
+            all_preds.filter(pl.col("split") == "val"),
+            check_exact=True,
+            check_dtypes=True,
+        )
+        expected_test_dates = sorted({d for f in folds for d in f.test_dates})
+        for model_name in ABLATION_MODEL_ORDER:
+            got_test_dates = sorted(
+                all_preds.filter(
+                    (pl.col("model") == model_name) & (pl.col("split") == "test")
+                )["date"]
+                .unique()
+                .to_list()
+            )
+            assert got_test_dates == expected_test_dates
+
+        # 4. Empty slice in a later fold raises ValueError rather than silently dropping fold
+        panel_missing_f2_val = panel.filter(~pl.col("date").is_in(folds[2].val_dates))
+        with pytest.raises(ValueError, match="empty split slice"):
+            run_ablation_study(
+                panel_missing_f2_val,
+                base_feature_cols=base_cols,
+                rl_feature_cols=rl_cols,
+                splits=folds,
+                cfg=fast_cfg,
+                allow_test=False,
+            )

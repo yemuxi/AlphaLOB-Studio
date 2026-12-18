@@ -1,42 +1,67 @@
 # Wave 2 Independent Verification Report — Tasks W2-M3a & W2-M4
 
-**VERDICT: FAIL**
+**VERDICT: PASS**
 
-- **Verifier**: Verifier-Factors-Splits (Independent Fresh-Context Wave 2 Verifier)
+- **Round 2 Re-Verifier**: Verifier-Factors-Splits-R2 (Independent Fresh-Context Re-Verifier, post-fix commit `053a03a`)
+- **Round 1 Verifier**: Verifier-Factors-Splits (Independent Fresh-Context Wave 2 Verifier)
 - **Scope**:
-  - **W2-M3a** (`alphalob/factors/`): **PASS**
-  - **W2-M4** (`alphalob/models/`): **FAIL** (1 reproducible P1 defect in `alphalob/models/ensemble.py::run_ablation_study`)
+  - **W2-M3a** (`alphalob/factors/`): **PASS** (verified R1 & re-verified R2)
+  - **W2-M4** (`alphalob/models/`): **PASS** (R1 Defect D1 fixed in `053a03a` and independently re-verified in R2)
 - **Environment**: Python 3.11.5 (`.venv\Scripts\python.exe`), PyTorch CUDA (`NVIDIA GeForce RTX 3060 Laptop GPU`), Polars, Numba, LightGBM, Pytest 9.2.0.
 - **Independent Acceptance Suite**: `tests/acceptance/test_w2_quant.py`
 
 ---
 
-## 1. Exact Verification Commands & Outputs
+## 1. Round 2 Fix Audit (`git show 053a03a`)
 
-### Command 1 — Builder + Lookahead Baseline Suite
-```powershell
-.venv\Scripts\python -m pytest tests/factors tests/models tests/lookahead -v
-```
-- **Exit Code**: `0`
-- **Summary**: `33 passed in 40.91s` (including `tests/lookahead/test_perturbation.py::test_all_registered_factors_zero_lookahead` across all 17 registered daily factors).
-
-### Command 2 — Full Wave 2 Verification Suite (Builder + Lookahead + Independent Adversarial Acceptance)
-```powershell
-.venv\Scripts\python -m pytest tests/factors tests/models tests/lookahead tests/acceptance/test_w2_quant.py -v
-```
-- **Exit Code**: `1`
-- **Summary**: `1 failed, 55 passed in 36.34s`
-- **Passing**:
-  - `tests/factors/test_factors.py`: 15/15 PASSED
-  - `tests/models/test_models.py`: 10/10 PASSED
-  - `tests/lookahead/test_perturbation.py`: 8/8 PASSED
-  - `tests/acceptance/test_w2_quant.py`: 22/23 PASSED
-- **Failing**:
-  - `tests/acceptance/test_w2_quant.py::TestWave2SplitsAndModelsAntiLeakage::test_run_ablation_study_multifold_allow_test_false_preserves_all_val_folds` — FAILED (`AssertionError: Model 'base_ridge' silently lost validation dates across multi-fold walk-forward with allow_test=False: expected 45 dates, got 15 dates.`)
+- **Commit Audited**: `053a03a64fe01d122912545498c4ec51e3d5be31` — `fix(wave2): isolate test_dates per fold in run_ablation_study (D1 P1 fix)`
+- **Files Changed in `053a03a`**:
+  1. `alphalob/models/ensemble.py`:
+     - Removed global union filtering of `f.test_dates` across all folds before the fold loop (which previously caused folds `>= 1` to silently lose 100% of validation rows and folds `>= 2` to lose training rows).
+     - Enforced strict per-fold test-period isolation inside `for fold in folds:`:
+       - Checks chronology `max(va_dates) >= min(raw_te_dates)` even when `allow_test=False`.
+       - Restricts per-fold training/validation panel strictly via `fold_panel = panel_df.filter(pl.col("date") <= max(va_dates))` (used for `tr_df`, `va_df`, and `gru.fit_panel`/`gru.predict_panel` on `val`).
+       - Raises `ValueError` if `tr_df.height == 0 or va_df.height == 0`, preventing silent degradation on empty split slices.
+       - Keeps `te_dates = raw_te_dates if allow_test else []` and `te_df = None` whenever `allow_test=False`.
+  2. `tests/models/test_models.py`:
+     - Added `test_run_ablation_study_multifold_preserves_all_val_dates_and_rejects_empty_slices`.
+     - Zero existing tests removed or weakened.
+  3. `PROGRESS.md`:
+     - Updated `W2-M4` status from `REJECTED` to `VERIFYING`.
+- **Audit Conclusion**: Fix is genuine, minimal, preserves test-period isolation per fold, adds fail-fast empty-slice validation, and introduces zero test weakening or leakage.
 
 ---
 
-## 2. Acceptance Criteria Checklist
+## 2. Exact Verification Commands & Outputs
+
+### Round 2 — Command 1: Inspect Fix Commit
+```powershell
+git show 053a03a
+```
+- **Exit Code**: `0`
+- **Summary**: Confirmed clean per-fold `fold_panel = panel_df.filter(pl.col("date") <= max(va_dates))` isolation, fail-fast `ValueError` guard, and additive unit test in `tests/models/test_models.py`.
+
+### Round 2 — Command 2: Full Wave 2 Suite (Pre-R2-Extension Check)
+```powershell
+.venv\Scripts\python -m pytest tests/factors tests/models tests/lookahead tests/acceptance/test_w2_quant.py -v
+```
+- **Exit Code**: `0`
+- **Summary**: `57 passed in 40.93s` (including previously failing `test_run_ablation_study_multifold_allow_test_false_preserves_all_val_folds`).
+
+### Round 2 — Command 3: Full Wave 2 Suite (With R2 Adversarial Per-Fold Isolation & Consistency Extension)
+```powershell
+.venv\Scripts\python -m pytest tests/factors tests/models tests/lookahead tests/acceptance/test_w2_quant.py -v
+```
+- **Exit Code**: `0`
+- **Summary**: `58 passed in 27.03s`
+  - `tests/factors/test_factors.py`: 15/15 PASSED
+  - `tests/models/test_models.py`: 11/11 PASSED
+  - `tests/lookahead/test_perturbation.py`: 8/8 PASSED
+  - `tests/acceptance/test_w2_quant.py`: 24/24 PASSED (including new R2 test `test_run_ablation_study_multifold_per_fold_test_isolation_and_consistency`)
+
+---
+
+## 3. Acceptance Criteria Checklist
 
 | # | Criterion | Status | Evidence |
 |---|-----------|--------|----------|
@@ -53,39 +78,17 @@
 | 3b | Adversarial `1e9` outliers in `X_val`/`X_test` leave `RidgeAlphaModel` & `GRUAlphaModel` scalers 100% unchanged | **PASS** | `test_adversarial_1e9_outliers_do_not_change_ridge_or_gru_scalers` PASSED bit-for-bit (`np.array_equal`) for Ridge (`mean_`, `scale_`, `var_`, `impute_values_`) and GRU (`mean_`, `std_`, `impute_values_`) on both CPU and CUDA. |
 | 3c | Adversarial GRU causality: perturbing panel dates `> t` leaves `GRUAlphaModel.predict_panel` on dates `<= t` unchanged | **PASS** | `test_adversarial_gru_predict_panel_strict_causality[False]` and `[True]` PASSED (bit-for-bit exact under `±1e9` perturbation on CPU & CUDA; bit-for-bit identical causal input sequences and `< 1e-6` float32 prediction agreement under truncation). |
 | 3d | Test-period lock (`fixed_date_split(..., include_test=True, allow_test=False)` & `run_ablation_study(..., allow_test=False, eval_test=True)` raise `PermissionError`) | **PASS** | `test_period_lock_permission_errors_and_ablation_4_configs` PASSED. |
-| 3e | `run_ablation_study` runs all 4 configs (`base_ridge`, `base_rl_lgbm`, `base_rl_gru`, `ensemble_all`) & strictly validates `PREDICTION_SCHEMA` across single-fold AND multi-fold walk-forward | **FAIL** | Single-fold passes (`test_period_lock_permission_errors_and_ablation_4_configs`), **but multi-fold rolling walk-forward with `allow_test=False` silently drops ALL validation predictions for folds `>= 1` and truncates training sets for folds `>= 2`** (see Defect D1). |
+| 3e | `run_ablation_study` runs all 4 configs (`base_ridge`, `base_rl_lgbm`, `base_rl_gru`, `ensemble_all`), strictly validates `PREDICTION_SCHEMA`, preserves all rolling validation folds with `allow_test=False`, isolates test dates per fold, and rejects empty slices | **PASS** | Verified in R2: `test_run_ablation_study_multifold_allow_test_false_preserves_all_val_folds` PASSED (all 45 val dates across 3 rolling folds preserved for all 4 models); `test_run_ablation_study_multifold_per_fold_test_isolation_and_consistency` PASSED (bit-for-bit invariance under `±1e9` feature + `1e6` label corruption of final holdout AND post-fold-0 dates including `folds[0].test_dates`; bit-for-bit `"val"` parity between `allow_test=False` and `allow_test=True`; `ValueError` raised on missing fold slice). |
 
 ---
 
-## 3. Reproducible Defects (Blocking)
+## 4. Defect Resolution History
 
-### Defect D1 (P1 — Silent Multi-Fold Validation Data Loss & Training Truncation in `run_ablation_study`)
-- **File & Location**: `alphalob/models/ensemble.py`, function `run_ablation_study`, lines 493–503.
-- **Defective Code**:
-  ```python
-  # Hard test-period lock: physically remove all test dates from working_panel if allow_test=False
-  if not allow_test:
-      locked_test_dates: set[dt.date] = set()
-      for f in folds:
-          locked_test_dates.update(_normalize_date(d) for d in f.test_dates)
-      if locked_test_dates:
-          working_panel = panel_df.filter(~pl.col("date").is_in(list(locked_test_dates)))
-      else:
-          working_panel = panel_df
-  ```
-- **Reproduction Command**:
-  ```powershell
-  .venv\Scripts\python -m pytest tests/acceptance/test_w2_quant.py::TestWave2SplitsAndModelsAntiLeakage::test_run_ablation_study_multifold_allow_test_false_preserves_all_val_folds -v
-  ```
-- **Expected Behavior**:
-  When `run_ablation_study` runs over multiple rolling walk-forward folds from `purged_walk_forward` (e.g., 3 folds with 15 purged validation dates each = 45 total unique validation dates) with `allow_test=False`:
-  1. `split == "test"` is never computed or emitted.
-  2. Within each fold `k`, `fold.test_dates` are never read or exposed to that fold's models.
-  3. All 45 validation dates across all 3 folds are evaluated and present in `predictions_df` for all 4 ablation models (`base_ridge`, `base_rl_lgbm`, `base_rl_gru`, `ensemble_all`).
-- **Actual Behavior**:
-  Because `purged_walk_forward` rolls forward with `step_days = test_days` (including `configs/models.yaml`: `train_days=756, val_days=126, test_days=126`), Fold `k`'s `test_dates` overlap Fold `k + 1`'s `val_dates` and Fold `k + 2`'s `train_dates`.
-  Taking the global union of `f.test_dates` across all folds and filtering them out of `working_panel` before the fold loop **silently strips 100% of `va_df` rows for every fold `>= 1` (30 of 45 validation dates lost, only 15 returned)** and removes dates from `tr_df` for folds `>= 2`. No exception is raised: validation alpha selection (Ridge) and validation early stopping (LightGBM & GRU) silently degrade to empty validation sets on all folds `>= 1`, and `predictions_df` silently omits all validation rows from folds `>= 1`.
-- **Recommended Fix**:
-  Enforce test-period isolation **per fold** inside `for fold in folds:` instead of globally across all folds:
-  - When `allow_test=False`, restrict each fold's panel to `fold_panel = panel_df.filter(pl.col("date") <= max(va_dates))` (which strictly excludes `fold.test_dates` for that fold since `max(va_dates) < min(fold.test_dates)` and keeps `te_dates = []`), and also add a guard `if tr_df.height == 0 or va_df.height == 0: raise ValueError(...)` so empty split slices can never fail silently.
-  - Note: If the caller passes folds from a rolling walk-forward where only a *final locked holdout* is excluded, per-fold `date <= max(va_dates)` still guarantees zero access to any fold's `test_dates` and zero `"test"` rows in `predictions_df`, while preserving all rolling validation folds.
+### Defect D1 (P1 — Resolved in `053a03a`, Verified in Round 2)
+- **Original Defect (Round 1)**: `alphalob/models/ensemble.py::run_ablation_study` filtered out the global union of `f.test_dates` across all folds when `allow_test=False`, silently dropping 100% of validation rows for rolling folds `>= 1` and truncating training sets for folds `>= 2`.
+- **Resolution (`053a03a`)**: Replaced global filtering with per-fold `fold_panel = panel_df.filter(pl.col("date") <= max(va_dates))` isolation, chronology checks against `raw_te_dates`, and fail-fast `ValueError` on empty split slices.
+- **Round 2 Verification Evidence**:
+  - `test_run_ablation_study_multifold_allow_test_false_preserves_all_val_folds`: **PASSED** (45/45 val dates across 3 folds for all 4 models).
+  - `test_run_ablation_study_multifold_per_fold_test_isolation_and_consistency`: **PASSED** (bit-for-bit proof of final-holdout isolation, per-fold test isolation, `allow_test=False`/`True` `"val"` parity, and fail-fast empty-slice `ValueError`).
+  - `test_run_ablation_study_multifold_preserves_all_val_dates_and_rejects_empty_slices`: **PASSED**.
+- **Open Defects**: **0 P0, 0 P1**.
