@@ -16,7 +16,7 @@ Status Legend: `PENDING` | `BUILDING` | `READY_FOR_VERIFY` | `VERIFYING` | `REJE
 | W1-M2a | 1 | Crypto ETL, L2 calibrated simulator | Builder-DataCryptoSim | Verifier-Sim-Engine | VERIFIED_DONE | 1 | `reports/verifications/W1_engine.md` | f2abbae |
 | W1-M2b | 1 | Numba @njit & pure-Python L2 matching engine (queue + latency) | Builder-Engine | Verifier-Sim-Engine | VERIFIED_DONE | 1 | `reports/verifications/W1_engine.md` | f2abbae |
 | W2-M3a | 2 | Factor registry, daily/5min/microstructure features, GPU ops | Builder-Factors | Verifier-Factors-Splits | VERIFIED_DONE | 0 | `reports/verifications/W2_quant.md` | af0b193 |
-| W2-M4 | 2 | Purged Walk-Forward splits, Ridge/LightGBM/GRU + ensemble | Builder-Models | Verifier-Factors-Splits | REJECTED | 1 | `reports/verifications/W2_quant.md` | af0b193 |
+| W2-M4 | 2 | Purged Walk-Forward splits, Ridge/LightGBM/GRU + ensemble | Builder-Models | Verifier-Factors-Splits | VERIFYING | 1 | `reports/verifications/W2_quant.md` | - |
 | W2-M5a | 2 | CVXPY enhanced-index optimizer & multi-factor covariance | Builder-Portfolio | Verifier-Portfolio-Exec | VERIFIED_DONE | 0 | `reports/verifications/W2_exec.md` | af0b193 |
 | W2-M6 | 2 | Optimal execution (TWAP/VWAP/AC/RL PPO) & IS evaluation | Builder-Execution | Verifier-Portfolio-Exec | VERIFIED_DONE | 0 | `reports/verifications/W2_exec.md` | af0b193 |
 | W3-M3b | 3 | AlphaGen PPO RL factor mining, orthogonalization, Holm/DSR | Builder-RLMining | Verifier-Mining-Backtest | PENDING | 0 | `reports/verifications/W3_core.md` | - |

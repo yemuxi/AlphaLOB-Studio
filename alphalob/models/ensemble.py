@@ -490,24 +490,13 @@ def run_ablation_study(
 
     folds = _resolve_folds(panel_df, splits, cfg_map)
 
-    # Hard test-period lock: physically remove all test dates from working_panel if allow_test=False
-    if not allow_test:
-        locked_test_dates: set[dt.date] = set()
-        for f in folds:
-            locked_test_dates.update(_normalize_date(d) for d in f.test_dates)
-        if locked_test_dates:
-            working_panel = panel_df.filter(~pl.col("date").is_in(list(locked_test_dates)))
-        else:
-            working_panel = panel_df
-    else:
-        working_panel = panel_df
-
     pred_frames: list[pl.DataFrame] = []
 
     for fold in folds:
         tr_dates = [_normalize_date(d) for d in fold.train_dates]
         va_dates = [_normalize_date(d) for d in fold.val_dates]
-        te_dates = [_normalize_date(d) for d in fold.test_dates] if allow_test else []
+        raw_te_dates = [_normalize_date(d) for d in fold.test_dates]
+        te_dates = raw_te_dates if allow_test else []
 
         if not tr_dates or not va_dates:
             raise ValueError(f"Fold {fold.fold_id} must have non-empty train_dates and val_dates.")
@@ -515,16 +504,25 @@ def run_ablation_study(
             raise AssertionError(
                 f"Fold {fold.fold_id} chronology violated: max(train) >= min(val)."
             )
-        if te_dates and max(va_dates) >= min(te_dates):
+        if raw_te_dates and max(va_dates) >= min(raw_te_dates):
             raise AssertionError(
                 f"Fold {fold.fold_id} chronology violated: max(val) >= min(test)."
             )
 
-        tr_df = working_panel.filter(pl.col("date").is_in(tr_dates)).sort(["date", "code"])
-        va_df = working_panel.filter(pl.col("date").is_in(va_dates)).sort(["date", "code"])
+        # Per-fold test-period isolation: restrict training/validation panel strictly to <= max(va_dates)
+        # so this fold's test_dates are never visible while preserving rolling walk-forward folds >= 1.
+        fold_panel = panel_df.filter(pl.col("date") <= max(va_dates))
+        tr_df = fold_panel.filter(pl.col("date").is_in(tr_dates)).sort(["date", "code"])
+        va_df = fold_panel.filter(pl.col("date").is_in(va_dates)).sort(["date", "code"])
+        if tr_df.height == 0 or va_df.height == 0:
+            raise ValueError(
+                f"Fold {fold.fold_id} produced an empty split slice "
+                f"(train_rows={tr_df.height}, val_rows={va_df.height})."
+            )
+
         te_df = (
-            working_panel.filter(pl.col("date").is_in(te_dates)).sort(["date", "code"])
-            if te_dates
+            panel_df.filter(pl.col("date").is_in(te_dates)).sort(["date", "code"])
+            if (allow_test and te_dates)
             else None
         )
 
@@ -600,10 +598,9 @@ def run_ablation_study(
             use_cuda=bool(gru_cfg.get("use_cuda", True)),
             seed=seed,
         )
-        # Restrict GRU training panel strictly to <= max(va_dates)
-        gru_fit_panel = working_panel.filter(pl.col("date") <= max(va_dates))
-        gru.fit_panel(gru_fit_panel, all_cols, label_col, tr_dates, va_dates)
-        val_gru_raw = gru.predict_panel(gru_fit_panel, all_cols, va_dates)
+        # fold_panel is already restricted strictly to <= max(va_dates)
+        gru.fit_panel(fold_panel, all_cols, label_col, tr_dates, va_dates)
+        val_gru_raw = gru.predict_panel(fold_panel, all_cols, va_dates)
         val_gru_df = _join_label_and_pack(val_gru_raw, va_df, "base_rl_gru", "val", label_col)
         pred_frames.append(val_gru_df)
 
@@ -634,7 +631,7 @@ def run_ablation_study(
             )
             pred_frames.append(test_lgbm_df)
 
-            gru_test_panel = working_panel.filter(pl.col("date") <= max(te_dates))
+            gru_test_panel = panel_df.filter(pl.col("date") <= max(te_dates))
             test_gru_raw = gru.predict_panel(gru_test_panel, all_cols, te_dates)
             test_gru_df = _join_label_and_pack(
                 test_gru_raw, te_df, "base_rl_gru", "test", label_col

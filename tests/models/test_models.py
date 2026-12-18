@@ -561,3 +561,74 @@ def test_run_ablation_study_schema_and_test_lock() -> None:
     validate_polars_schema(preds_all, PREDICTION_SCHEMA)
     assert set(preds_all["split"].unique().to_list()) == {"val", "test"}
     assert ablation_all.height == 8  # 4 models x 2 splits
+
+
+def test_run_ablation_study_multifold_preserves_all_val_dates_and_rejects_empty_slices() -> None:
+    """Multi-fold walk-forward with allow_test=False must preserve 100% of val dates across folds."""
+    panel, base_cols, rl_cols, dates = _make_synthetic_panel(n_days=140, n_stocks=16, seed=37)
+    folds = purged_walk_forward(
+        dates,
+        train_days=50,
+        val_days=20,
+        test_days=20,
+        horizon=3,
+        embargo=2,
+        step_days=20,
+    )
+    assert len(folds) == 3
+
+    expected_val_dates = sorted({d for f in folds for d in f.val_dates})
+    assert len(expected_val_dates) == 45  # 3 folds x (20 - 5) purged val dates
+
+    fast_cfg = {
+        "seed": 42,
+        "walk_forward": {"horizon_days": 3, "embargo_days": 2},
+        "ridge": {"alphas": [1.0, 10.0]},
+        "lightgbm": {
+            "num_leaves_grid": [7],
+            "learning_rate_grid": [0.05],
+            "n_estimators": 30,
+            "early_stopping_rounds": 8,
+            "min_child_samples": 10,
+            "n_jobs": 1,
+        },
+        "gru": {
+            "seq_len": 6,
+            "hidden_dim": 12,
+            "num_layers": 1,
+            "dropout": 0.1,
+            "lr": 2e-3,
+            "batch_size": 128,
+            "max_epochs": 3,
+            "early_stopping_patience": 2,
+            "use_cuda": False,
+        },
+    }
+
+    preds_df, ablation_df = run_ablation_study(
+        panel,
+        base_feature_cols=base_cols,
+        rl_feature_cols=rl_cols,
+        splits=folds,
+        cfg=fast_cfg,
+        allow_test=False,
+    )
+    validate_polars_schema(preds_df, PREDICTION_SCHEMA)
+    assert set(preds_df["split"].unique().to_list()) == {"val"}
+    assert ablation_df.height == 4
+
+    for model_name in ABLATION_MODEL_ORDER:
+        m_dates = sorted(preds_df.filter(pl.col("model") == model_name)["date"].unique().to_list())
+        assert m_dates == expected_val_dates
+
+    # Empty split slice must raise ValueError rather than silently degrading
+    truncated_panel = panel.filter(pl.col("date") < folds[0].val_dates[0])
+    with pytest.raises(ValueError, match="empty split slice"):
+        run_ablation_study(
+            truncated_panel,
+            base_feature_cols=base_cols,
+            rl_feature_cols=rl_cols,
+            splits=folds[0],
+            cfg=fast_cfg,
+            allow_test=False,
+        )
