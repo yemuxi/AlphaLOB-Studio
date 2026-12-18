@@ -12,9 +12,9 @@ Status Legend: `PENDING` | `BUILDING` | `READY_FOR_VERIFY` | `VERIFYING` | `REJE
 | ID | Wave | Task | Builder | Verifier | Status | Fix Rounds | Verification Report | Last Commit |
 |---|---|---|---|---|---|---|---|---|
 | W0 | 0 | Env setup, frozen schema, configs, AGENTS/PROGRESS, download scripts | Coordinator | Verifier-0 | VERIFIED_DONE | 0 | `reports/verifications/W0.md` | 7872b2b |
-| W1-M1 | 1 | A-share ETL, cleaning rules, AKShare cross-check | Builder-DataAShare | Verifier-Data-AntiLeak | BUILDING | 0 | `reports/verifications/W1_data.md` | - |
-| W1-M2a | 1 | Crypto ETL, L2 calibrated simulator | Builder-DataCryptoSim | Verifier-Sim-Engine | BUILDING | 0 | `reports/verifications/W1_engine.md` | - |
-| W1-M2b | 1 | Numba @njit & pure-Python L2 matching engine (queue + latency) | Builder-Engine | Verifier-Sim-Engine | BUILDING | 0 | `reports/verifications/W1_engine.md` | - |
+| W1-M1 | 1 | A-share ETL, cleaning rules, AKShare cross-check | Builder-DataAShare | Verifier-Data-AntiLeak | VERIFYING | 0 | `reports/verifications/W1_data.md` | - |
+| W1-M2a | 1 | Crypto ETL, L2 calibrated simulator | Builder-DataCryptoSim | Verifier-Sim-Engine | VERIFYING | 0 | `reports/verifications/W1_engine.md` | - |
+| W1-M2b | 1 | Numba @njit & pure-Python L2 matching engine (queue + latency) | Builder-Engine | Verifier-Sim-Engine | VERIFYING | 0 | `reports/verifications/W1_engine.md` | - |
 | W2-M3a | 2 | Factor registry, daily/5min/microstructure features, GPU ops | Builder-Factors | Verifier-Factors-Splits | PENDING | 0 | `reports/verifications/W2_quant.md` | - |
 | W2-M4 | 2 | Purged Walk-Forward splits, Ridge/LightGBM/GRU + ensemble | Builder-Models | Verifier-Factors-Splits | PENDING | 0 | `reports/verifications/W2_quant.md` | - |
 | W2-M5a | 2 | CVXPY enhanced-index optimizer & multi-factor covariance | Builder-Portfolio | Verifier-Portfolio-Exec | PENDING | 0 | `reports/verifications/W2_exec.md` | - |
