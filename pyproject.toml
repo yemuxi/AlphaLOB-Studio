@@ -1,0 +1,46 @@
+[build-system]
+requires = ["setuptools>=68.0", "wheel"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "alphalob-studio"
+version = "0.1.0"
+description = "High-performance multi-level price/volume & LOB alpha mining and optimal execution quant platform"
+readme = "README.md"
+requires-python = ">=3.11"
+dependencies = [
+    "polars>=1.0.0",
+    "pyarrow>=17.0.0",
+    "numba>=0.60.0",
+    "numpy>=1.26.0,<2.2.0",
+    "scipy>=1.13.0",
+    "pandas>=2.2.0",
+    "scikit-learn>=1.5.0",
+    "lightgbm>=4.5.0",
+    "cvxpy>=1.5.0",
+    "clarabel>=0.9.0",
+    "osqp>=0.6.7",
+    "streamlit>=1.38.0",
+    "plotly>=5.24.0",
+    "pyyaml>=6.0.2",
+    "psutil>=6.0.0",
+    "baostock>=0.8.9",
+    "akshare>=1.14.0",
+    "requests>=2.32.0",
+    "tqdm>=4.66.0",
+]
+
+[project.optional-dependencies]
+dev = [
+    "pytest>=8.3.0",
+    "hypothesis>=6.112.0",
+]
+
+[tool.setuptools.packages.find]
+where = ["."]
+include = ["alphalob*"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+addopts = "-ra"
+pythonpath = ["."]

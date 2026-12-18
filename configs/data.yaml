@@ -1,0 +1,73 @@
+# Data configuration for AlphaLOB-Studio
+profile: mvp  # mvp | full
+
+ashare:
+  source: baostock
+  cross_check_source: akshare
+  cross_check_sample_size: 30
+  cross_check_max_rel_diff: 0.001
+  cross_check_min_pass_ratio: 0.99
+  raw_dir: data/raw/ashare
+  processed_dir: data/processed/ashare
+  daily_start: "2015-01-01"
+  daily_end: "2025-12-31"
+  mvp:
+    daily_universes: ["hs300"]
+    min5_universe: "zz500"
+    min5_sample_count: 200
+    min5_sample_seed: 42
+    min5_start: "2022-01-01"
+    min5_end: "2025-12-31"
+    # Fast constituent snapshot frequency (semi-annual rebalance dates)
+    constituent_freq_months: 6
+  full:
+    daily_universes: ["hs300", "zz500"]
+    min5_universes: ["hs300", "zz500"]
+    min5_start: "2019-01-01"
+    min5_end: "2025-12-31"
+    constituent_freq_months: 6
+  cleaning:
+    min5_anomaly_return_threshold: 0.20
+    limit_main_board: 0.10
+    limit_chi_next_star: 0.20
+    limit_st: 0.05
+    limit_tolerance: 0.002
+
+splits:
+  train_start: "2015-01-01"
+  train_end: "2022-12-31"
+  val_start: "2023-01-01"
+  val_end: "2023-12-31"
+  test_start: "2024-01-01"
+  test_end: "2025-12-31"
+  label_horizon_days: 5
+  embargo_days: 5
+
+crypto:
+  source: binance_vision
+  base_url: "https://data.binance.vision/data/futures/um/daily"
+  symbol: "BTCUSDT"
+  tick_size: 0.1
+  raw_dir: data/raw/crypto
+  processed_dir: data/processed/crypto
+  # Strictly separated train and test dates (real Binance aggTrades + bookDepth)
+  train_dates:
+    - "2024-12-01"
+    - "2024-12-02"
+    - "2024-12-03"
+    - "2024-12-04"
+    - "2024-12-05"
+    - "2024-12-06"
+    - "2024-12-07"
+  test_dates:
+    - "2024-12-08"
+    - "2024-12-09"
+    - "2024-12-10"
+  simulator:
+    simulated: true
+    disclosure: "simulated, calibrated on Binance trades and bookDepth"
+    n_levels: 20
+    seed: 42
+    default_lambda0: 5.0
+    default_alpha: 0.45
+    default_theta: 0.35

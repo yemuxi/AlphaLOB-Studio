@@ -1,0 +1,37 @@
+# Feature & RL Alpha Mining configuration
+seed: 42
+
+base_factors:
+  daily_windows: [5, 10, 20, 60]
+  intraday_min5_enabled: true
+  winsorize_mad_k: 5.0
+  cross_sectional_zscore: true
+
+microstructure_factors:
+  ofi_levels: 5
+  vpin_bucket_volume_btc: 50.0
+  vpin_window_buckets: 50
+  depth_skew_levels: 10
+
+rl_mining:
+  max_expr_len: 15
+  max_depth: 5
+  pool_capacity: 12
+  mvp_pool_capacity: 10
+  max_corr_threshold: 0.70
+  length_penalty: 0.002
+  ppo:
+    hidden_dim: 128
+    lr: 0.0005
+    gamma: 0.99
+    gae_lambda: 0.95
+    clip_eps: 0.2
+    entropy_coef: 0.02
+    value_coef: 0.5
+    epochs_per_update: 4
+    batch_episodes: 32
+    total_updates_mvp: 40
+    total_updates_full: 120
+  multiple_testing:
+    holm_alpha: 0.05
+    dsr_benchmark_sr: 0.0

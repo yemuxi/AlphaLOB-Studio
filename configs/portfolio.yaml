@@ -1,0 +1,32 @@
+# Portfolio Optimization & A-Share Backtest configuration
+seed: 42
+
+portfolio:
+  mode: long_only_enhanced_index
+  benchmark: csi800_proxy
+  max_weight: 0.03
+  min_weight: 0.0
+  industry_active_limit: 0.02
+  size_active_limit: 0.10
+  max_daily_turnover: 0.30
+  risk_aversion_gamma: 2.0
+  turnover_penalty_kappa: 0.003
+  impact_penalty_c: 0.01
+  cov_lookback_days: 120
+  solver_order: ["CLARABEL", "OSQP", "SCS"]
+
+backtest:
+  rebalance_freq_days: 1
+  execution_price: next_vwap
+  cost_bps_two_side: 30.0     # 0.3% = 千分之 3 (commission + stamp duty + slippage)
+  cost_sensitivity_bps: [10.0, 30.0, 50.0]
+  stamp_duty_sell_bps: 5.0
+  commission_one_side_bps: 2.5
+  max_participation_of_amount: 0.05
+  enforce_t_plus_1: true
+  enforce_limit_up_down: true
+  enforce_suspension: true
+
+barra_attribution:
+  style_factors: ["size", "momentum", "volatility", "liquidity", "value_bp"]
+  disclosure: "Barra-style attribution using self-constructed CNE-like style factors"

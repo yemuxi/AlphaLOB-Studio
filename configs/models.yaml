@@ -1,0 +1,37 @@
+# Rolling Walk-Forward Modeling configuration
+seed: 42
+
+walk_forward:
+  train_days: 756    # ~3 trading years
+  val_days: 126      # ~6 months
+  test_days: 126     # ~6 months rolling step
+  horizon_days: 5
+  embargo_days: 5
+
+ridge:
+  alphas: [0.1, 1.0, 10.0, 100.0, 1000.0]
+
+lightgbm:
+  num_leaves_grid: [15, 31]
+  learning_rate_grid: [0.03, 0.05]
+  n_estimators: 300
+  early_stopping_rounds: 30
+  subsample: 0.8
+  colsample_bytree: 0.8
+  min_child_samples: 50
+  n_jobs: -1
+
+gru:
+  seq_len: 20
+  hidden_dim: 48
+  num_layers: 1
+  dropout: 0.15
+  lr: 0.001
+  weight_decay: 0.0001
+  batch_size: 256
+  max_epochs: 15
+  early_stopping_patience: 4
+  use_cuda: true
+
+ensemble:
+  method: val_ic_weighted  # weights determined strictly on validation split

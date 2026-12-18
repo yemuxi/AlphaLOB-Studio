@@ -1,0 +1,40 @@
+# Environments
+.venv/
+venv/
+__pycache__/
+*.py[cod]
+*$py.class
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+*.egg-info/
+build/
+dist/
+
+# Large data and logs
+data/raw/
+data/processed/
+logs/
+*.zip
+*.gz
+*.parquet
+*.pt
+*.pth
+*.pkl
+*.joblib
+
+# Keep small fixtures & versioned reports
+!tests/fixtures/**
+!reports/metrics.json
+!reports/audit.md
+!reports/data_quality.json
+!reports/sim_calibration.json
+!reports/backtest_summary.json
+!reports/ablation.csv
+!reports/verifications/**
+
+# OS / IDE
+.DS_Store
+Thumbs.db
+.vscode/
+.idea/
