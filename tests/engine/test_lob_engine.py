@@ -721,3 +721,60 @@ def test_midstream_snapshot_reset_and_empty_inputs() -> None:
     assert len(f0) == 0 and len(s0) == 0
     assert np.array_equal(f0, f0p) and np.array_equal(s0, s0p)
 
+
+def test_interactive_env_feed_latency_isolates_post_snapshot_t0_events() -> None:
+    """Regression test for P1-1: post-snapshot trade at t0 must NOT leak before t0 + feed_latency_ns."""
+    t0 = 10_000_000  # 10ms
+    feed_lat = 5_000_000  # 5ms
+    events = _make_events(
+        [
+            (t0, EVENT_SNAPSHOT_RESET, SIDE_BID, 1000, 10.0),
+            (t0, EVENT_LEVEL_SET, SIDE_ASK, 1002, 10.0),
+            # Post-snapshot market trade occurring at the exact same timestamp t0
+            (t0, EVENT_TRADE_MARKET, SIDE_ASK, 1000, 7.0),
+            # Later book update at t0 + 2ms
+            (t0 + 2_000_000, EVENT_LIMIT_ADD, SIDE_BID, 1001, 4.0),
+        ]
+    )
+
+    env = InteractiveLOBEnv(tick_size=0.1, order_latency_ns=0, feed_latency_ns=feed_lat)
+    snap0 = env.reset(events, start_idx=0)
+    assert snap0["bid_depths"][0] == pytest.approx(10.0)
+    assert snap0["observed_ts_ns"] == t0
+
+    # At t0 + 1ms (elapsed < 5ms): t0 trade MUST NOT leak into feed snapshot
+    env.advance_to(t0 + 1_000_000)
+    snap_1ms = env.get_snapshot(n_levels=3)
+    assert snap_1ms["best_bid_tick"] == 1000
+    assert snap_1ms["bid_depths"][0] == pytest.approx(10.0)
+    assert snap_1ms["observed_ts_ns"] == t0
+
+    # At t0 + 4.999999ms (still < 5ms): still isolated
+    env.advance_to(t0 + feed_lat - 1)
+    snap_before = env.get_snapshot(n_levels=3)
+    assert snap_before["bid_depths"][0] == pytest.approx(10.0)
+    assert snap_before["observed_ts_ns"] == t0
+
+    # At t0 + 5ms (raw_feed_cutoff == t0): t0 trade now becomes visible, t0+2ms add still hidden
+    env.advance_to(t0 + feed_lat)
+    snap_5ms = env.get_snapshot(n_levels=3)
+    assert snap_5ms["best_bid_tick"] == 1000
+    assert snap_5ms["bid_depths"][0] == pytest.approx(3.0)
+    assert snap_5ms["observed_ts_ns"] == t0
+
+    # At t0 + 7ms (raw_feed_cutoff == t0 + 2ms): t0+2ms add now becomes visible
+    env.advance_to(t0 + 7_000_000)
+    snap_7ms = env.get_snapshot(n_levels=3)
+    assert snap_7ms["best_bid_tick"] == 1001
+    assert snap_7ms["bid_depths"][0] == pytest.approx(4.0)
+    assert snap_7ms["bid_depths"][1] == pytest.approx(3.0)
+    assert snap_7ms["observed_ts_ns"] == t0 + 2_000_000
+
+    # Also check reset with start_idx=3 (right after the t0 trade) under feed_latency_ns > 0
+    env2 = InteractiveLOBEnv(tick_size=0.1, order_latency_ns=0, feed_latency_ns=feed_lat)
+    snap_start3 = env2.reset(events, start_idx=3)
+    assert snap_start3["bid_depths"][0] == pytest.approx(10.0)
+    env2.advance_to(t0 + feed_lat)
+    assert env2.get_snapshot(n_levels=3)["bid_depths"][0] == pytest.approx(3.0)
+
+

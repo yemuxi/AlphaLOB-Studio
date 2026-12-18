@@ -2145,24 +2145,46 @@ class InteractiveLOBEnv:
                 self._feed_e_idx = self._exch_e_idx
                 self.observed_ts_ns = self.current_ts_ns
             else:
-                feed_cutoff = max(self._init_ts_ns, self.current_ts_ns - self.feed_latency_ns)
-                f_e, f_bb, f_ba = _advance_book_only_njit(
-                    self._events,
-                    np.int64(0),
-                    np.int64(start_idx),
-                    np.int64(feed_cutoff),
-                    np.int8(1),
-                    self._feed_bid_depth,
-                    self._feed_ask_depth,
-                    np.int64(base_tick),
-                    np.int64(n_ticks),
-                    np.int64(-1),
-                    np.int64(n_ticks),
-                )
+                raw_feed_cutoff = self.current_ts_ns - self.feed_latency_ns
+                if raw_feed_cutoff < self._init_ts_ns:
+                    init_end = 0
+                    while (
+                        init_end < start_idx
+                        and int(self._events[init_end]["ts_ns"]) == self._init_ts_ns
+                        and int(self._events[init_end]["event_type"]) != int(EVENT_TRADE_MARKET)
+                    ):
+                        init_end += 1
+                    f_e, f_bb, f_ba = _advance_book_only_njit(
+                        self._events,
+                        np.int64(0),
+                        np.int64(init_end),
+                        np.int64(0),
+                        np.int8(0),
+                        self._feed_bid_depth,
+                        self._feed_ask_depth,
+                        np.int64(base_tick),
+                        np.int64(n_ticks),
+                        np.int64(-1),
+                        np.int64(n_ticks),
+                    )
+                else:
+                    f_e, f_bb, f_ba = _advance_book_only_njit(
+                        self._events,
+                        np.int64(0),
+                        np.int64(start_idx),
+                        np.int64(raw_feed_cutoff),
+                        np.int8(1),
+                        self._feed_bid_depth,
+                        self._feed_ask_depth,
+                        np.int64(base_tick),
+                        np.int64(n_ticks),
+                        np.int64(-1),
+                        np.int64(n_ticks),
+                    )
                 self._feed_e_idx = int(f_e)
                 self._feed_best_bid_idx = int(f_bb)
                 self._feed_best_ask_idx = int(f_ba)
-                self.observed_ts_ns = feed_cutoff
+                self.observed_ts_ns = max(self._init_ts_ns, raw_feed_cutoff)
         else:
             t0 = int(self._events[0]["ts_ns"])
             init_end = 0
@@ -2436,12 +2458,12 @@ class InteractiveLOBEnv:
         if self.feed_latency_ns == 0:
             self.observed_ts_ns = self.current_ts_ns
         else:
-            feed_cutoff = max(self._init_ts_ns, self.current_ts_ns - self.feed_latency_ns)
+            raw_feed_cutoff = self.current_ts_ns - self.feed_latency_ns
             f_e, f_bb, f_ba = _advance_book_only_njit(
                 self._events,
                 np.int64(self._feed_e_idx),
                 np.int64(self._exch_e_idx),
-                np.int64(feed_cutoff),
+                np.int64(raw_feed_cutoff),
                 np.int8(1),
                 self._feed_bid_depth,
                 self._feed_ask_depth,
@@ -2453,8 +2475,8 @@ class InteractiveLOBEnv:
             self._feed_e_idx = int(f_e)
             self._feed_best_bid_idx = int(f_bb)
             self._feed_best_ask_idx = int(f_ba)
-            self._apply_delayed_taker_fills_to_feed(feed_cutoff)
-            self.observed_ts_ns = feed_cutoff
+            self._apply_delayed_taker_fills_to_feed(raw_feed_cutoff)
+            self.observed_ts_ns = max(self._init_ts_ns, raw_feed_cutoff)
 
         return fills
 

@@ -300,9 +300,11 @@ class TestHybridLOBSimulator:
         # Different seed alters simulated background events
         assert not np.array_equal(ev1, ev3)
 
-        # Starts with EVENT_SNAPSHOT_RESET followed by initial EVENT_LIMIT_ADD
+        # Starts with EVENT_SNAPSHOT_RESET (sets bid k=0) followed by remaining 2*n_levels - 1 initial EVENT_LIMIT_ADD
         assert ev1["event_type"][0] == EVENT_SNAPSHOT_RESET
-        assert np.all(ev1["event_type"][1 : 1 + 2 * params.n_levels] == EVENT_LIMIT_ADD)
+        assert ev1["side"][0] == SIDE_BID
+        assert np.isclose(ev1["qty"][0], params.initial_level_qty[0])
+        assert np.all(ev1["event_type"][1 : 2 * params.n_levels] == EVENT_LIMIT_ADD)
 
         # Strict invariants across entire stream
         assert np.all(np.diff(ev1["ts_ns"]) >= 0)
@@ -359,6 +361,9 @@ class TestHybridLOBSimulator:
             if et == EVENT_SNAPSHOT_RESET:
                 bids.clear()
                 asks.clear()
+                if qt > 1e-12:
+                    book = bids if sd == SIDE_BID else asks
+                    book[pt] = qt
             elif et == EVENT_LIMIT_ADD:
                 book = bids if sd == SIDE_BID else asks
                 book[pt] = book.get(pt, 0.0) + qt
@@ -366,21 +371,25 @@ class TestHybridLOBSimulator:
                 book = bids if sd == SIDE_BID else asks
                 new_q = book.get(pt, 0.0) - qt
                 assert new_q >= -1e-7, f"Over-cancelled resting qty at tick {pt}: {new_q}"
-                if new_q <= 1e-9:
+                if new_q <= 1e-12:
                     book.pop(pt, None)
                 else:
                     book[pt] = new_q
             elif et == EVENT_TRADE_MARKET:
-                # Aggressor SIDE_BID sweeps asks from lowest tick; SIDE_ASK sweeps bids from highest tick
+                # Matches lob_engine contract: sweep resting depth up to trade price_tick `pt`
                 book = asks if sd == SIDE_BID else bids
                 rem = qt
                 for tk in sorted(book.keys(), reverse=bool(sd == int(SIDE_ASK))):
                     if rem <= 1e-12:
                         break
+                    if sd == SIDE_BID and tk > pt:
+                        break
+                    if sd == SIDE_ASK and tk < pt:
+                        break
                     avail = book[tk]
                     take = min(avail, rem)
                     rem -= take
-                    if avail - take <= 1e-9:
+                    if avail - take <= 1e-12:
                         book.pop(tk, None)
                     else:
                         book[tk] = avail - take

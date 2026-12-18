@@ -103,13 +103,11 @@ class SimulatorParams:
 def _fit_depth_profile(
     depth_df: pl.DataFrame,
     default_alpha: float = 0.45,
-) -> tuple[float, float, float, float, list[float], list[float], list[float]]:
+) -> tuple[float, float, float, float, float, list[float], list[float], list[float]]:
     """Extract empirical cumulative depth across |percentage| bands and fit exponential decay.
 
     Returns:
-        (alpha, first_band_pct, first_band_cum_depth, mape, mae, pcts, cum_obs, cum_hat)
-        Wait — returns tuple of:
-        (alpha, first_band_pct, first_band_cum_depth, mape, mae, pcts, cum_obs, cum_hat)
+        `(alpha, first_band_pct, first_band_cum_depth, mape, mae, pcts, cum_obs, cum_hat)`
     """
     clean_depth = depth_df.drop_nulls(subset=["percentage", "depth"]).filter(
         pl.col("percentage").is_finite()

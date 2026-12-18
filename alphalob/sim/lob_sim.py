@@ -199,33 +199,33 @@ def _simulate_lob_events_numba(
     new_bid_qty = np.zeros(n_levels, dtype=np.float64)
     new_ask_qty = np.zeros(n_levels, dtype=np.float64)
 
-    total_init_qty = 0.0
-    for k in range(n_levels):
-        total_init_qty += initial_level_qty[k]
-
-    # Emit EVENT_SNAPSHOT_RESET + initial n_levels bid/ask EVENT_LIMIT_ADD
-    if count + 1 + 2 * n_levels > ts_buf.shape[0]:
+    # Emit EVENT_SNAPSHOT_RESET (clears book & sets bid level k=0) + remaining initial EVENT_LIMIT_ADD
+    # Contract matches alphalob.engine.lob_engine: EVENT_SNAPSHOT_RESET clears book AND adds qty at (side, price_tick).
+    if count + 2 * n_levels > ts_buf.shape[0]:
         ts_buf, etype_buf, side_buf, ptick_buf, qty_buf = _grow_buffers(
-            ts_buf, etype_buf, side_buf, ptick_buf, qty_buf, count + 1 + 2 * n_levels
+            ts_buf, etype_buf, side_buf, ptick_buf, qty_buf, count + 2 * n_levels
         )
+    q0_init = initial_level_qty[0]
     ts_buf[count] = t0
     etype_buf[count] = ev_reset
     side_buf[count] = s_bid
     ptick_buf[count] = best_bid
-    qty_buf[count] = total_init_qty
+    qty_buf[count] = q0_init
     count += 1
+    bid_qty[0] = q0_init
 
     for k in range(n_levels):
         q_init = initial_level_qty[k]
-        b_tick = best_bid - k
-        if b_tick >= 1:
-            ts_buf[count] = t0
-            etype_buf[count] = ev_add
-            side_buf[count] = s_bid
-            ptick_buf[count] = b_tick
-            qty_buf[count] = q_init
-            count += 1
-            bid_qty[k] = q_init
+        if k >= 1:
+            b_tick = best_bid - k
+            if b_tick >= 1:
+                ts_buf[count] = t0
+                etype_buf[count] = ev_add
+                side_buf[count] = s_bid
+                ptick_buf[count] = b_tick
+                qty_buf[count] = q_init
+                count += 1
+                bid_qty[k] = q_init
         a_tick = best_ask + k
         ts_buf[count] = t0
         etype_buf[count] = ev_add
@@ -549,22 +549,20 @@ def _simulate_lob_events_numba(
         qty_buf[count] = q_i
         count += 1
 
-        # Synchronize internal resting book state with trade consumption
-        rem = q_i
+        # Synchronize internal resting book state strictly with lob_engine's price-capped trade consumption:
+        # Since trade is anchored at best_ask == p_i (buy) or best_bid == p_i (sell), only level k=0 is consumed.
         if s_i == s_bid:
-            for k in range(n_levels):
-                if rem <= 1e-12:
-                    break
-                take = ask_qty[k] if ask_qty[k] < rem else rem
-                ask_qty[k] -= take
-                rem -= take
+            if p_i >= best_ask and ask_qty[0] > 0.0:
+                take = ask_qty[0] if ask_qty[0] <= q_i else q_i
+                ask_qty[0] -= take
+                if ask_qty[0] <= 1e-12:
+                    ask_qty[0] = 0.0
         else:
-            for k in range(n_levels):
-                if rem <= 1e-12:
-                    break
-                take = bid_qty[k] if bid_qty[k] < rem else rem
-                bid_qty[k] -= take
-                rem -= take
+            if p_i <= best_bid and bid_qty[0] > 0.0:
+                take = bid_qty[0] if bid_qty[0] <= q_i else q_i
+                bid_qty[0] -= take
+                if bid_qty[0] <= 1e-12:
+                    bid_qty[0] = 0.0
 
     return ts_buf, etype_buf, side_buf, ptick_buf, qty_buf, count
 
