@@ -15,6 +15,7 @@ Covers:
 from __future__ import annotations
 
 import time
+import typing
 from pathlib import Path
 from typing import Any
 
@@ -24,7 +25,12 @@ import pytest
 
 from alphalob.config import load_yaml
 from alphalob.data import crypto as crypto_mod
-from alphalob.data.calibrate import SimulatorParams, calibrate_simulator_params, run_calibration
+from alphalob.data.calibrate import (
+    SimulatorParams,
+    _fit_depth_profile,
+    calibrate_simulator_params,
+    run_calibration,
+)
 from alphalob.data.crypto import (
     clean_aggtrades,
     load_aggtrades,
@@ -261,6 +267,16 @@ class TestRealBinanceCalibration:
         assert mape < 0.5, f"Unexpectedly high depth_profile_mape={mape}"
         assert np.isfinite(diag["depth_profile_mae"]) and diag["depth_profile_mae"] >= 0.0
 
+        # Verify _fit_depth_profile return type annotation matches runtime 8-tuple (P2 fix)
+        hints = typing.get_type_hints(_fit_depth_profile)
+        ret_args = typing.get_args(hints["return"])
+        assert len(ret_args) == 8
+        raw_fit = _fit_depth_profile(real_2024_12_01_data[1])
+        assert len(raw_fit) == 8
+        for ann, val in zip(ret_args, raw_fit):
+            origin = typing.get_origin(ann) or ann
+            assert isinstance(val, origin)
+
 
 # ---------------------------------------------------------------------------
 # 3. Simulator Fidelity & Sim-to-Engine Integration Coherence
@@ -338,35 +354,56 @@ class TestSimulatorFidelity:
             f"Initial best-ask depth mismatch: "
             f"got {snap0['ask_depths'][0]}, expected {params.initial_level_qty[0]}"
         )
+        # Verify ALL n_levels match calibrated initial_level_qty with zero phantom depth
+        snap0_full = env.get_snapshot(n_levels=params.n_levels)
+        np.testing.assert_allclose(
+            snap0_full["bid_depths"],
+            np.asarray(params.initial_level_qty, dtype=np.float64),
+            rtol=1e-12,
+            atol=1e-12,
+        )
+        np.testing.assert_allclose(
+            snap0_full["ask_depths"],
+            np.asarray(params.initial_level_qty, dtype=np.float64),
+            rtol=1e-12,
+            atol=1e-12,
+        )
 
     def test_sim_to_engine_book_never_crosses_on_real_trades(
         self,
         real_2024_12_01_data: tuple[pl.DataFrame, pl.DataFrame, SimulatorParams, dict[str, Any]],
+        real_sim_events_60k: np.ndarray,
     ) -> None:
-        """Replaying real-trade simulated events in InteractiveLOBEnv MUST NEVER cross the book.
+        """Replaying >= 5,000 real-trade simulated events in InteractiveLOBEnv MUST NEVER cross.
 
-        Also checks that a large real trade exceeding touch depth does not desynchronize
-        simulator book state from engine book state (leaving phantom depth on deeper ticks).
+        Checks EVERY unique timestamp across all 5,000 real 2024-12-01 trades (no subsampling),
+        and ensures no phantom resting depth accumulates beyond `params.n_levels` on either side.
         """
         trades, _depth, params, _diag = real_2024_12_01_data
-        events = generate_lob_events(trades.head(1_000), params, seed=42)
+        assert trades.height >= 5_000
+        events = real_sim_events_60k
 
         env = InteractiveLOBEnv(tick_size=params.tick_size, feed_latency_ns=0)
         env.reset(events, start_idx=0)
 
         ts_unique = np.unique(events["ts_ns"])
-        for ts in ts_unique[::20]:
+        for ts in ts_unique:
             env.advance_to(int(ts))
-            snap = env.get_snapshot(n_levels=5)
-            if snap["best_bid_tick"] >= 0 and snap["best_ask_tick"] >= 0:
-                assert snap["best_bid_tick"] < snap["best_ask_tick"], (
+            bb = env._best_bid_idx
+            ba = env._best_ask_idx
+            if bb >= 0 and ba < env._n_ticks:
+                assert bb < ba, (
                     f"Crossed book in engine at ts_ns={int(ts)}: "
-                    f"best_bid={snap['best_bid_tick']}, best_ask={snap['best_ask_tick']}, "
-                    f"spread_ticks={snap['spread_ticks']}, "
-                    f"bid_q0={snap['bid_depths'][0]}, ask_q0={snap['ask_depths'][0]}"
+                    f"best_bid={env._base_tick + bb}, best_ask={env._base_tick + ba}, "
+                    f"spread_ticks={ba - bb}"
                 )
-            assert np.all(snap["bid_depths"] >= 0.0)
-            assert np.all(snap["ask_depths"] >= 0.0)
+        # Spot-check snapshot cleanliness and zero phantom levels at stream end
+        snap_end = env.get_snapshot(n_levels=params.n_levels)
+        assert snap_end["spread_ticks"] >= 1
+        assert np.all(snap_end["bid_depths"] >= 0.0)
+        assert np.all(snap_end["ask_depths"] >= 0.0)
+        assert int(np.count_nonzero(env._bid_depth > 1e-12)) <= params.n_levels
+        assert int(np.count_nonzero(env._ask_depth > 1e-12)) <= params.n_levels
 
 
 # ---------------------------------------------------------------------------
@@ -703,6 +740,23 @@ class TestAdversarialMatchingInvariants:
         env_t0.advance_to(15_000_000)
         snap_15ms = env_t0.get_snapshot(3)
         assert snap_15ms["bid_depths"][0] == pytest.approx(3.0)
+
+        # Case C: reset(start_idx > 0) right after t0 trade + own taker fill at t0
+        # MUST NOT leak into delayed feed snapshot before t0 + feed_latency_ns
+        env_start = InteractiveLOBEnv(tick_size=0.1, order_latency_ns=0, feed_latency_ns=feed_lat)
+        snap_s = env_start.reset(events_t0_trade, start_idx=4)
+        assert snap_s["bid_depths"][0] == pytest.approx(10.0)
+        assert snap_s["ask_depths"][0] == pytest.approx(10.0)
+        # Submit an immediate market BUY of 4.0 at t0 (consumes ask on exchange book at t0)
+        env_start.submit_order(ORDER_TYPE_MARKET, SIDE_BID, 0, 4.0)
+        env_start.advance_to(14_999_999)
+        snap_pre = env_start.get_snapshot(3)
+        assert snap_pre["bid_depths"][0] == pytest.approx(10.0)
+        assert snap_pre["ask_depths"][0] == pytest.approx(10.0)
+        env_start.advance_to(15_000_000)
+        snap_post = env_start.get_snapshot(3)
+        assert snap_post["bid_depths"][0] == pytest.approx(3.0)
+        assert snap_post["ask_depths"][0] == pytest.approx(6.0)
 
     def test_conservation_and_maker_taker_accuracy(
         self,
