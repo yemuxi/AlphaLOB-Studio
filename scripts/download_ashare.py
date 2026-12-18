@@ -39,12 +39,35 @@ def setup_logger(log_path: Path) -> logging.Logger:
 
 
 def rs_to_polars(rs) -> pl.DataFrame:
+    if rs.error_code != "0":
+        raise ConnectionError(f"BaoStock query error {rs.error_code}: {rs.error_msg}")
     rows = []
-    while rs.error_code == "0" and rs.next():
+    while rs.next():
         rows.append(rs.get_row_data())
     if not rows:
         return pl.DataFrame({c: [] for c in rs.fields})
     return pl.DataFrame(rows, schema=rs.fields, orient="row")
+
+
+def relogin_baostock(logger: logging.Logger) -> None:
+    try:
+        bs.logout()
+    except Exception:
+        pass
+    time.sleep(2.0)
+    lg = bs.login()
+    if lg.error_code != "0":
+        raise RuntimeError(f"BaoStock re-login failed: {lg.error_msg}")
+    logger.info("Re-logged in to BaoStock successfully.")
+
+
+def is_valid_nonempty_parquet(path: Path) -> bool:
+    if not path.exists() or path.stat().st_size == 0:
+        return False
+    try:
+        return pl.scan_parquet(path).select(pl.len()).collect().item() > 0
+    except Exception:
+        return False
 
 
 def generate_rebalance_dates(start_str: str, end_str: str, freq_months: int = 6) -> list[str]:
@@ -154,32 +177,39 @@ def fetch_daily_and_adjust(
         safe_code = code.replace(".", "_")
         d_path = daily_dir / f"{safe_code}.parquet"
         a_path = adj_dir / f"{safe_code}.parquet"
-        if d_path.exists() and a_path.exists():
+        if is_valid_nonempty_parquet(d_path) and a_path.exists() and a_path.stat().st_size > 0:
             skipped += 1
             continue
-        try:
-            if not d_path.exists():
-                rs = bs.query_history_k_data_plus(
-                    code,
-                    fields,
-                    start_date=start_str,
-                    end_date=end_str,
-                    frequency="d",
-                    adjustflag="3",
-                )
-                df = rs_to_polars(rs)
-                df.write_parquet(d_path)
-            if not a_path.exists():
-                rs_a = bs.query_adjust_factor(code=code, start_date=start_str, end_date=end_str)
-                df_a = rs_to_polars(rs_a)
-                df_a.write_parquet(a_path)
+        ok = False
+        for attempt in range(3):
+            try:
+                if not is_valid_nonempty_parquet(d_path):
+                    rs = bs.query_history_k_data_plus(
+                        code,
+                        fields,
+                        start_date=start_str,
+                        end_date=end_str,
+                        frequency="d",
+                        adjustflag="3",
+                    )
+                    df = rs_to_polars(rs)
+                    if df.height > 0:
+                        df.write_parquet(d_path)
+                if not (a_path.exists() and a_path.stat().st_size > 0):
+                    rs_a = bs.query_adjust_factor(code=code, start_date=start_str, end_date=end_str)
+                    df_a = rs_to_polars(rs_a)
+                    df_a.write_parquet(a_path)
+                ok = True
+                break
+            except Exception as exc:
+                logger.warning("Attempt %d failed daily/adjust for %s: %s", attempt + 1, code, exc)
+                relogin_baostock(logger)
+        if ok:
             done += 1
-            if i % 25 == 0 or i == total:
-                logger.info("Daily progress: %d/%d (fetched=%d, skipped=%d, failed=%d)", i, total, done, skipped, failed)
-        except Exception as exc:
+        else:
             failed += 1
-            logger.warning("Failed daily/adjust for %s: %s", code, exc)
-            time.sleep(0.5)
+        if i % 25 == 0 or i == total:
+            logger.info("Daily progress: %d/%d (fetched=%d, skipped=%d, failed=%d)", i, total, done, skipped, failed)
 
 
 def fetch_min5(
@@ -199,27 +229,34 @@ def fetch_min5(
     for i, code in enumerate(codes, 1):
         safe_code = code.replace(".", "_")
         m_path = min5_dir / f"{safe_code}.parquet"
-        if m_path.exists():
+        if is_valid_nonempty_parquet(m_path):
             skipped += 1
             continue
-        try:
-            rs = bs.query_history_k_data_plus(
-                code,
-                fields,
-                start_date=start_str,
-                end_date=end_str,
-                frequency="5",
-                adjustflag="3",
-            )
-            df = rs_to_polars(rs)
-            df.write_parquet(m_path)
+        ok = False
+        for attempt in range(3):
+            try:
+                rs = bs.query_history_k_data_plus(
+                    code,
+                    fields,
+                    start_date=start_str,
+                    end_date=end_str,
+                    frequency="5",
+                    adjustflag="3",
+                )
+                df = rs_to_polars(rs)
+                if df.height > 0:
+                    df.write_parquet(m_path)
+                ok = True
+                break
+            except Exception as exc:
+                logger.warning("Attempt %d failed min5 for %s: %s", attempt + 1, code, exc)
+                relogin_baostock(logger)
+        if ok:
             done += 1
-            if i % 10 == 0 or i == total:
-                logger.info("Min5 progress: %d/%d (fetched=%d, skipped=%d, failed=%d)", i, total, done, skipped, failed)
-        except Exception as exc:
+        else:
             failed += 1
-            logger.warning("Failed min5 for %s: %s", code, exc)
-            time.sleep(0.5)
+        if i % 10 == 0 or i == total:
+            logger.info("Min5 progress: %d/%d (fetched=%d, skipped=%d, failed=%d)", i, total, done, skipped, failed)
 
 
 def main() -> None:
