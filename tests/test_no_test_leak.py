@@ -433,3 +433,37 @@ def test_make_metrics_cli_check_fails_when_source_simulated_is_false(
     )
     assert "MUST set simulated=True" in proc.stderr
 
+
+def test_render_resume_rss_sign_and_cne_disclosure(tmp_path: Path) -> None:
+    """Verify unambiguous RSS wording for +/- peak_rss_reduction_pct and self-constructed CNE disclosure."""
+    from scripts.make_metrics import build_metrics, render_resume_markdown
+
+    # Case 1: Positive RSS reduction (+50.0% -> Polars uses less memory)
+    rep_pos = tmp_path / "reports_pos"
+    _write_mock_reports(rep_pos, oos_ann_excess=0.06, oos_ir=0.95)
+    pp_pos = rep_pos / "bench_polars_vs_pandas.json"
+    d_pos = json.loads(pp_pos.read_text(encoding="utf-8"))
+    d_pos["peak_rss_reduction_pct"] = 50.0
+    pp_pos.write_text(json.dumps(d_pos), encoding="utf-8")
+
+    md_pos = render_resume_markdown(build_metrics(rep_pos))
+    assert "峰值 RSS 内存降低 **50.0%**" in md_pos
+    assert "峰值 RSS 降低 **50.0%**" in md_pos
+    assert "自建类 CNE 风格归因" in md_pos
+
+    # Case 2: Negative RSS reduction (-36.3% -> Polars uses +36.3% MORE peak RSS)
+    rep_neg = tmp_path / "reports_neg"
+    _write_mock_reports(rep_neg, oos_ann_excess=-0.02, oos_ir=-0.30)
+    pp_neg = rep_neg / "bench_polars_vs_pandas.json"
+    d_neg = json.loads(pp_neg.read_text(encoding="utf-8"))
+    d_neg["peak_rss_reduction_pct"] = -36.3
+    pp_neg.write_text(json.dumps(d_neg), encoding="utf-8")
+
+    md_neg = render_resume_markdown(build_metrics(rep_neg))
+    assert "峰值 RSS 较 Pandas 增加 **+36.3%**（降幅 **-36.3%**，多线程缓冲换取提速）" in md_neg
+    assert "峰值 RSS 较 Pandas 增加 **+36.3%**（降幅 **-36.3%**）" in md_neg
+    assert "变化 -36.3%" not in md_neg
+    assert "变化 **-36.3%**" not in md_neg
+    assert "自建类 CNE 风格归因" in md_neg
+
+

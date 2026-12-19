@@ -1,9 +1,10 @@
-# AlphaLOB-Studio
+# AlphaLOB-Studio — Multi-Level Alpha Mining & L2 Optimal Execution Platform
 
-> Pure-Python high-performance quantitative research (QR) and quantitative development (QD) platform unifying **A-Share multi-frequency alpha research & convex portfolio optimization** with a **Numba-accelerated L2 limit order book matching engine & RL optimal execution** suite.
+> **高性能多层级量价/订单簿 Alpha 挖掘与最优执行量化平台** — Pure-Python high-performance quantitative research (QR) and quantitative development (QD) platform unifying **A-Share multi-frequency alpha research & convex portfolio optimization** with a **Numba-accelerated L2 limit order book matching engine & RL optimal execution** suite.
 
 [![CI](https://img.shields.io/badge/CI-GitHub%20Actions-blue)](#reproduction--testing)
 [![Python](https://img.shields.io/badge/Python-3.11%2B-green)](#quickstart)
+[![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](LICENSE)
 [![Stack](https://img.shields.io/badge/Stack-Polars%20%7C%20Numba%20%7C%20PyTorch%20%7C%20CVXPY-orange)](#architecture)
 
 ---

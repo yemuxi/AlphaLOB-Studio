@@ -1,0 +1,37 @@
+{
+  "disclosure": "Barra-style attribution using self-constructed CNE-like style factors",
+  "style_factors": [
+    "size",
+    "momentum",
+    "volatility",
+    "liquidity",
+    "value_bp"
+  ],
+  "n_days": 483,
+  "cum_total_active_ret": -0.050268883800834524,
+  "cum_style_contrib": {
+    "size": -0.002594868007741216,
+    "momentum": 0.004817165001459192,
+    "volatility": 0.009141908555498153,
+    "liquidity": 0.001185923270728373,
+    "value_bp": -0.011975976874027574
+  },
+  "cum_style_total_contrib": 0.0005741519459169283,
+  "cum_industry_contrib": 0.003557551859367302,
+  "cum_specific_alpha": -0.05440058760611881,
+  "cum_identity_error": 5.551115123125783e-17,
+  "max_daily_identity_error": 8.673617379884035e-18,
+  "alpha_share_pct": 108.21920737618544,
+  "alpha_abs_share_pct": 62.048725148650874,
+  "mean_abs_style_exposure": {
+    "size": 0.11870456384772159,
+    "momentum": 0.31268463355794623,
+    "volatility": 0.17058270506422563,
+    "liquidity": 0.13244999197620116,
+    "value_bp": 0.1442352283259901
+  },
+  "data_range": "2024-01-02..2025-12-31",
+  "git_commit": "ab198bb",
+  "config_hash": "1667cfb0830c",
+  "provisional": true
+}

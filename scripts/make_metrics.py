@@ -537,12 +537,24 @@ def render_resume_markdown(metrics: dict[str, dict[str, Any]]) -> str:
     ashare_range = str(m["backtest.oos_ann_excess"]["data_range"])
     crypto_range = str(m["execution.is_reduction_bps_vs_twap"]["data_range"])
 
+    if pp_rss >= 0.0:
+        rss_phrase_long = f"峰值 RSS 内存降低 **{pp_rss:.1f}%**"
+        rss_phrase_short = f"峰值 RSS 降低 **{pp_rss:.1f}%**"
+    else:
+        rss_phrase_long = (
+            f"峰值 RSS 较 Pandas 增加 **+{abs(pp_rss):.1f}%**（降幅 **{pp_rss:.1f}%**，多线程缓冲换取提速）"
+        )
+        rss_phrase_short = (
+            f"峰值 RSS 较 Pandas 增加 **+{abs(pp_rss):.1f}%**（降幅 **{pp_rss:.1f}%**）"
+        )
+
     positive_alpha = (ann_ex > 0.0) and (oos_ir > 0.0)
     if positive_alpha:
         bt_line = (
             f"在双边 **{cost_bps:.0f} bps** 交易成本、T+1/涨跌停/停牌与 5% 成交额上限约束下，"
             f"锁定样本外测试期（`{ashare_range}`）实现年化超额收益 **{ann_ex * 100:.2f}%**、"
-            f"信息比率（IR）**{oos_ir:.2f}**、组合最大回撤 **{max_dd * 100:.2f}%**。"
+            f"信息比率（IR）**{oos_ir:.2f}**、组合最大回撤 **{max_dd * 100:.2f}%**，"
+            f"并完成多成本敏感性扫描与自建类 CNE 风格归因验证。"
         )
         bt_heading_note = "样本外实测表现"
     else:
@@ -550,7 +562,7 @@ def render_resume_markdown(metrics: dict[str, dict[str, Any]]) -> str:
             f"在双边 **{cost_bps:.0f} bps** 交易成本、T+1/涨跌停/停牌与 5% 成交额上限约束下，"
             f"开展严格的样本外**稳健性与衰减分析**（`{ashare_range}`）：锁定测试期年化超额为 "
             f"**{ann_ex * 100:.2f}%**、IR 为 **{oos_ir:.2f}**、最大回撤 **{max_dd * 100:.2f}%**，"
-            f"通过多成本敏感性扫描与 CNE 风格归因定量定位因子在市场风格切换期的衰减来源。"
+            f"通过多成本敏感性扫描与自建类 CNE 风格归因定量定位因子在市场风格切换期的衰减来源。"
         )
         bt_heading_note = "样本外稳健性与衰减分析"
 
@@ -592,7 +604,7 @@ def render_resume_markdown(metrics: dict[str, dict[str, Any]]) -> str:
             f"## 模板 A：量化研究（QR / Alpha 挖掘与组合优化侧重 — {bt_heading_note}）",
             "",
             "**AlphaLOB-Studio — 多频量价与 L2 微结构量化研究平台**",
-            f"- **严格防泄露研究底座**：基于 Polars + Parquet 重构 A 股日频/5 分钟数据管线，实现严格因果后复权、PIT 历史成分股与自动化未来数据扰动检测；实测较 Pandas 中位提速 **{pp_speed:.2f}x**，进程级峰值 RSS 内存变化 **{pp_rss:.1f}%**。",
+            f"- **严格防泄露研究底座**：基于 Polars + Parquet 重构 A 股日频/5 分钟数据管线，实现严格因果后复权、PIT 历史成分股与自动化未来数据扰动检测；实测较 Pandas 中位提速 **{pp_speed:.2f}x**，{rss_phrase_long}。",
             f"- **RL 符号 Alpha 挖掘与多重检验校正**：实现 AlphaGen 风格语法约束 PPO 因子挖掘器（GPU/CPU 因果算子库 + 相关性 <= 0.70 正交入池 + Holm-Bonferroni 与 Deflated Sharpe Ratio 校正，累计检验 **{n_trials}** 次试验），锁定样本外因子池平均 RankIC 达 **{fp_ic:.4f}**（ICIR **{fp_icir:.2f}**）。",
             f"- **Purged Walk-Forward 融合与凸优化回测**：结合 Ridge / LightGBM / CUDA GRU 验证集 IC 加权融合及 CVXPY（`power(1.5)` 冲击项 + 行业/市值中性）组合优化；{bt_line}",
             "",
@@ -601,7 +613,7 @@ def render_resume_markdown(metrics: dict[str, dict[str, Any]]) -> str:
             "## 模板 B：量化开发（QD / 高性能撮合与最优执行侧重）",
             "",
             "**AlphaLOB-Studio — 高性能 L2 撮合引擎与最优执行平台**",
-            f"- **高性能数据与特征工程**：以 Polars 矢量化引擎替代 Pandas 处理百万级 A 股面板滚动特征与截面 MAD 标准化，经独立子进程 `psutil` 实测中位提速 **{pp_speed:.2f}x**，峰值 RSS 变化 **{pp_rss:.1f}%**，且数值误差严格 `< 1e-5`。",
+            f"- **高性能数据与特征工程**：以 Polars 矢量化引擎替代 Pandas 处理百万级 A 股面板滚动特征与截面 MAD 标准化，经独立子进程 `psutil` 实测中位提速 **{pp_speed:.2f}x**，{rss_phrase_long}，且数值误差严格 `< 1e-5`。",
             f"- **Numba `@njit` L2 撮合引擎（基于 Binance 真实成交校准的 L2 仿真）**：实现支持 Risk-Averse / Proportional / Prob-Power 三种队列位置模型与双向网络延迟的事件驱动撮合引擎，与纯 Python 参考实现达成 100% 逐笔 bit-exact 一致；剔除首次 JIT 编译开销后，热态提速 **{nb_speed:.2f}x**，吞吐达 **{nb_tps:.2f} 万笔/秒**。",
             f"- **强化学习最优执行系统**：构建因果 `OptimalExecutionEnv` 与 PPO 执行智能体，并与 TWAP / VWAP / Almgren-Chriss 闭式轨迹统一评测；{exec_line}",
             "",
@@ -610,7 +622,7 @@ def render_resume_markdown(metrics: dict[str, dict[str, Any]]) -> str:
             "## 模板 C：通用精简版（一页简历适用）",
             "",
             "**AlphaLOB-Studio — 双轨量化研究与 L2 最优执行平台（Python / Polars / Numba / PyTorch / CVXPY）**",
-            f"- 构建严格防未来泄露的双轨平台：Polars 特征管线较 Pandas 实测提速 **{pp_speed:.2f}x**（峰值 RSS 变化 **{pp_rss:.1f}%**）；Numba L2 撮合引擎（基于 Binance 真实成交校准的 L2 仿真）与纯 Python 逐笔一致且热态提速 **{nb_speed:.2f}x**（**{nb_tps:.2f} 万笔/秒**）。",
+            f"- 构建严格防未来泄露的双轨平台：Polars 特征管线较 Pandas 实测提速 **{pp_speed:.2f}x**（{rss_phrase_short}）；Numba L2 撮合引擎（基于 Binance 真实成交校准的 L2 仿真）与纯 Python 逐笔一致且热态提速 **{nb_speed:.2f}x**（**{nb_tps:.2f} 万笔/秒**）。",
             f"- 实现语法约束 PPO 因子挖掘（`n_trials={n_trials}`，样本外 RankIC **{fp_ic:.4f}** / ICIR **{fp_icir:.2f}**）、Purged Walk-Forward 多模型融合及 CVXPY 增强指数回测；{bt_line}",
             f"- 实现 TWAP / VWAP / Almgren-Chriss 与 PPO 最优执行基准；{exec_line}",
             "",
