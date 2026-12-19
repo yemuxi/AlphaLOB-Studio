@@ -266,12 +266,13 @@ def build_metrics(
         extra={"excess_max_dd": float(bt.get("excess_max_dd", 0.0))},
     )
 
-    # 4. Numba vs Python L2 Matching Engine benchmark (simulated=True)
+    # 4. Numba vs Python L2 Matching Engine benchmark (propagate `simulated` from source report)
     nb_src = _format_source_path(nb_path)
     nb_commit = str(nb.get("git_commit") or fallback_commit)
     nb_hash = str(nb.get("config_hash") or fallback_hash)
     nb_range = str(nb.get("data_range") or "unknown")
     nb_repeats = max(1, int(nb.get("repeats", 1)))
+    nb_sim = bool(nb.get("simulated", False))
     nb_disclosure = str(
         nb.get("disclosure") or "simulated, calibrated on Binance trades and bookDepth"
     )
@@ -284,7 +285,7 @@ def build_metrics(
         data_range=nb_range,
         n_trials=nb_repeats,
         provisional=default_provisional,
-        simulated=True,
+        simulated=nb_sim,
         notes=f"Warm post-JIT Numba speedup vs bit-exact Python reference ({nb_disclosure}).",
         extra={
             "numba_cold_ms": float(nb.get("numba_cold_ms", 0.0)),
@@ -305,16 +306,17 @@ def build_metrics(
         data_range=nb_range,
         n_trials=nb_repeats,
         provisional=default_provisional,
-        simulated=True,
+        simulated=nb_sim,
         notes=f"Warm post-JIT throughput in 10k events/sec ({nb_disclosure}).",
     )
 
-    # 5. Optimal Execution IS reductions (simulated=True)
+    # 5. Optimal Execution IS reductions (propagate `simulated` from source report)
     ex_src = _format_source_path(ex_path)
     ex_commit = str(ex.get("git_commit") or fallback_commit)
     ex_hash = str(ex.get("config_hash") or fallback_hash)
     ex_range = str(ex.get("data_range") or manifest.get("crypto_test_range") or "unknown")
     ex_prov = bool(ex.get("provisional", default_provisional))
+    ex_sim = bool(ex.get("simulated", False))
     ex_disclosure = str(
         ex.get("disclosure") or "simulated, calibrated on Binance trades and bookDepth"
     )
@@ -333,7 +335,7 @@ def build_metrics(
         data_range=ex_range,
         n_trials=n_ep,
         provisional=ex_prov,
-        simulated=True,
+        simulated=ex_sim,
         notes=f"Paired episode IS reduction (TWAP - RL PPO, bps; {ex_disclosure}).",
         extra={
             "ci95_low": _finite_float(vs_twap.get("ci95_low"), "twap.ci95_low"),
@@ -358,7 +360,7 @@ def build_metrics(
         data_range=ex_range,
         n_trials=n_ep,
         provisional=ex_prov,
-        simulated=True,
+        simulated=ex_sim,
         notes=f"Paired episode IS reduction (VWAP - RL PPO, bps; {ex_disclosure}).",
         extra={
             "ci95_low": _finite_float(vs_vwap.get("ci95_low"), "vwap.ci95_low"),

@@ -33,10 +33,13 @@ def _render_data_quality(dq: dict[str, Any] | None) -> None:
         st.info("`reports/data_quality.json` is not yet available.")
         return
 
-    # Support either flat dict or nested {"daily": {...}, "min5": {...}, "cross_check": {...}}
+    # Support either flat dict or nested {"daily": {...}, "min5": {...}, "akshare_cross_check": {...}}
     daily = dq.get("daily") if isinstance(dq.get("daily"), dict) else dq
     min5 = dq.get("min5") if isinstance(dq.get("min5"), dict) else None
-    cross_check = dq.get("cross_check") if isinstance(dq.get("cross_check"), dict) else None
+    raw_cc = dq.get("akshare_cross_check")
+    if not isinstance(raw_cc, dict):
+        raw_cc = dq.get("cross_check")
+    cross_check = raw_cc if isinstance(raw_cc, dict) else None
 
     c1, c2, c3, c4 = st.columns(4)
     c1.metric("Daily Rows", f"{int(daily['n_rows']):,}" if "n_rows" in daily else "N/A")
@@ -84,22 +87,27 @@ def _render_data_quality(dq: dict[str, Any] | None) -> None:
 
     if cross_check is not None:
         st.caption("AKShare vs BaoStock Cross-Check")
-        cc1, cc2, cc3 = st.columns(3)
-        cc1.metric(
-            "Pass Ratio",
-            dl.format_pct(cross_check.get("pass_ratio"), digits=2),
-        )
-        cc2.metric(
-            "Sample Stocks",
-            str(cross_check.get("n_stocks", cross_check.get("sample_size", "N/A"))),
-        )
-        cc3.metric(
-            "Max Median Rel Diff",
-            dl.format_pct(
-                cross_check.get("median_rel_diff", cross_check.get("max_rel_diff")),
-                digits=4,
-            ),
-        )
+        status = cross_check.get("status")
+        if isinstance(status, str) and status.lower().startswith("offline"):
+            reason = cross_check.get("reason", "skipped")
+            st.info(f"AKShare cross-check status: `{status}` ({reason}).")
+        else:
+            cc1, cc2, cc3 = st.columns(3)
+            cc1.metric(
+                "Pass Ratio",
+                dl.format_pct(cross_check.get("pass_ratio"), digits=2),
+            )
+            cc2.metric(
+                "Sample Stocks",
+                str(cross_check.get("n_stocks", cross_check.get("sample_size", "N/A"))),
+            )
+            cc3.metric(
+                "Max Median Rel Diff",
+                dl.format_pct(
+                    cross_check.get("median_rel_diff", cross_check.get("max_rel_diff")),
+                    digits=4,
+                ),
+            )
 
 
 def main() -> None:

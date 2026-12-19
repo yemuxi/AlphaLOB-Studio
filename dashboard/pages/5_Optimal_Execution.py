@@ -60,26 +60,53 @@ def _compute_algo_ci_table(df: pd.DataFrame) -> pd.DataFrame:
 def _render_paired_summary(exec_sum: dict[str, Any] | None) -> None:
     if not isinstance(exec_sum, dict):
         return
-    paired = exec_sum.get("paired_vs_baselines") or exec_sum.get("paired_stats")
-    if isinstance(paired, dict) and paired:
-        rows: list[dict[str, Any]] = []
-        for name, item in paired.items():
-            if isinstance(item, dict):
-                rows.append(
-                    {
-                        "Comparison": name,
-                        "Mean IS Reduction (bps)": item.get("mean_reduction_bps"),
-                        "95% CI Low (bps)": item.get("ci95_low"),
-                        "95% CI High (bps)": item.get("ci95_high"),
-                        "Episodes": item.get("n_episodes"),
-                    }
-                )
-        if rows:
-            st.subheader("Paired Bootstrap IS Reduction (Positive = Lower Slippage)")
-            st.dataframe(pd.DataFrame(rows), width="stretch", hide_index=True)
-    elif isinstance(paired, list) and paired:
+
+    rows: list[dict[str, Any]] = []
+
+    # Canonical execution_summary.json keys: paired_vs_twap and paired_vs_vwap
+    for section_key, baseline_label in (
+        ("paired_vs_twap", "twap"),
+        ("paired_vs_vwap", "vwap"),
+    ):
+        section = exec_sum.get(section_key)
+        if isinstance(section, dict):
+            for algo_name, item in section.items():
+                if isinstance(item, dict):
+                    cand = str(item.get("candidate_algo", algo_name))
+                    base = str(item.get("baseline_algo", baseline_label))
+                    rows.append(
+                        {
+                            "Comparison": f"{cand} vs {base}",
+                            "Mean IS Reduction (bps)": item.get("mean_reduction_bps"),
+                            "95% CI Low (bps)": item.get("ci95_low"),
+                            "95% CI High (bps)": item.get("ci95_high"),
+                            "Episodes": item.get("n_episodes"),
+                        }
+                    )
+
+    # Legacy / generic fallback keys: paired_vs_baselines or paired_stats
+    if not rows:
+        paired = exec_sum.get("paired_vs_baselines") or exec_sum.get("paired_stats")
+        if isinstance(paired, dict):
+            for name, item in paired.items():
+                if isinstance(item, dict):
+                    rows.append(
+                        {
+                            "Comparison": str(name),
+                            "Mean IS Reduction (bps)": item.get("mean_reduction_bps"),
+                            "95% CI Low (bps)": item.get("ci95_low"),
+                            "95% CI High (bps)": item.get("ci95_high"),
+                            "Episodes": item.get("n_episodes"),
+                        }
+                    )
+        elif isinstance(paired, list):
+            for item in paired:
+                if isinstance(item, dict):
+                    rows.append(item)
+
+    if rows:
         st.subheader("Paired Bootstrap IS Reduction (Positive = Lower Slippage)")
-        st.dataframe(pd.DataFrame(paired), width="stretch", hide_index=True)
+        st.dataframe(pd.DataFrame(rows), width="stretch", hide_index=True)
 
 
 def _render_sim_calibration(sim_cal: dict[str, Any] | None) -> None:

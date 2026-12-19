@@ -36,6 +36,30 @@ def _first_numeric(d: Mapping[str, Any] | None, keys: tuple[str, ...]) -> float 
     return None
 
 
+def _first_duration_sec(
+    d: Mapping[str, Any] | None,
+    sec_keys: tuple[str, ...],
+    ms_keys: tuple[str, ...],
+) -> float | None:
+    """Resolve a duration in seconds from either second-unit or millisecond-unit keys."""
+    val_sec = _first_numeric(d, sec_keys)
+    if val_sec is not None:
+        return val_sec
+    val_ms = _first_numeric(d, ms_keys)
+    if val_ms is not None:
+        return val_ms / 1000.0
+    return None
+
+
+def _format_duration(sec: float | None) -> str:
+    """Format a duration cleanly in ms (< 1s) or s (>= 1s), or 'N/A' if missing."""
+    if sec is None or sec != sec:
+        return "N/A"
+    if sec < 1.0:
+        return f"{sec * 1000.0:.2f} ms"
+    return f"{sec:.3f} s"
+
+
 def _render_polars_vs_pandas(bench: dict[str, Any] | None) -> None:
     st.subheader("1. Feature Pipeline: Polars vs Pandas")
     if bench is None:
@@ -48,11 +72,13 @@ def _render_polars_vs_pandas(bench: dict[str, Any] | None) -> None:
     polars_sec = _first_numeric(
         bench,
         (
+            "polars_sec_median",
             "polars_median_sec",
             "polars_sec",
             "polars.median_sec",
             "polars.runtime_sec",
             "polars.wall_sec",
+            "summary.polars_sec_median",
             "summary.polars_median_sec",
             "summary.polars_sec",
         ),
@@ -60,18 +86,27 @@ def _render_polars_vs_pandas(bench: dict[str, Any] | None) -> None:
     pandas_sec = _first_numeric(
         bench,
         (
+            "pandas_sec_median",
             "pandas_median_sec",
             "pandas_sec",
             "pandas.median_sec",
             "pandas.runtime_sec",
             "pandas.wall_sec",
+            "summary.pandas_sec_median",
             "summary.pandas_median_sec",
             "summary.pandas_sec",
         ),
     )
     speedup = _first_numeric(
         bench,
-        ("speedup", "runtime_speedup", "polars_speedup", "summary.speedup"),
+        (
+            "speedup_median",
+            "speedup",
+            "runtime_speedup",
+            "polars_speedup",
+            "summary.speedup_median",
+            "summary.speedup",
+        ),
     )
     if speedup is None and polars_sec and pandas_sec and polars_sec > 0:
         speedup = pandas_sec / polars_sec
@@ -97,14 +132,17 @@ def _render_polars_vs_pandas(bench: dict[str, Any] | None) -> None:
     rss_red_pct = _first_numeric(
         bench,
         (
+            "peak_rss_reduction_pct",
             "rss_reduction_pct",
             "memory_reduction_pct",
-            "peak_rss_reduction_pct",
+            "summary.peak_rss_reduction_pct",
             "summary.rss_reduction_pct",
         ),
     )
     if rss_red_pct is None and polars_rss is not None and pandas_rss and pandas_rss > 0:
         rss_red_pct = (1.0 - polars_rss / pandas_rss) * 100.0
+
+    parity_diff = _first_numeric(bench, ("parity_max_abs_diff",))
 
     k1, k2, k3, k4 = st.columns(4)
     k1.metric("Polars Speedup", dl.format_float(speedup, digits=2, suffix="x"))
@@ -112,8 +150,13 @@ def _render_polars_vs_pandas(bench: dict[str, Any] | None) -> None:
         "Peak RSS Reduction",
         dl.format_float(rss_red_pct, digits=1, suffix="%"),
     )
-    k3.metric("Polars Median Runtime", dl.format_float(polars_sec, digits=3, suffix=" s"))
-    k4.metric("Pandas Median Runtime", dl.format_float(pandas_sec, digits=3, suffix=" s"))
+    k3.metric("Polars Median Runtime", _format_duration(polars_sec))
+    k4.metric("Pandas Median Runtime", _format_duration(pandas_sec))
+
+    if parity_diff is not None:
+        st.caption(
+            f"Numerical Parity Verified (Polars vs Pandas `max_abs_diff`): `{parity_diff:.2e}`"
+        )
 
     col_l, col_r = st.columns(2)
     with col_l:
@@ -122,7 +165,7 @@ def _render_polars_vs_pandas(bench: dict[str, Any] | None) -> None:
                 go.Bar(
                     x=["Pandas", "Polars"],
                     y=[pandas_sec, polars_sec],
-                    text=[f"{pandas_sec:.3f}s", f"{polars_sec:.3f}s"],
+                    text=[_format_duration(pandas_sec), _format_duration(polars_sec)],
                     textposition="outside",
                 )
             )
@@ -165,9 +208,9 @@ def _render_numba_vs_python(bench: dict[str, Any] | None) -> None:
         )
         return
 
-    cold_compile_sec = _first_numeric(
+    cold_compile_sec = _first_duration_sec(
         bench,
-        (
+        sec_keys=(
             "cold_jit_compile_sec",
             "cold_compile_sec",
             "numba_cold_compile_sec",
@@ -176,30 +219,52 @@ def _render_numba_vs_python(bench: dict[str, Any] | None) -> None:
             "numba.cold_sec",
             "jit_compile_sec",
         ),
+        ms_keys=(
+            "numba_cold_ms",
+            "cold_jit_compile_ms",
+            "cold_compile_ms",
+            "numba.cold_ms",
+        ),
     )
-    numba_warm_sec = _first_numeric(
+    numba_warm_sec = _first_duration_sec(
         bench,
-        (
+        sec_keys=(
+            "numba_warm_sec_median",
             "numba_warm_median_sec",
             "numba_warm_sec",
             "warm_runtime_sec",
             "numba.warm_median_sec",
             "numba.warm_sec",
         ),
+        ms_keys=(
+            "numba_warm_ms_median",
+            "numba_warm_ms",
+            "warm_runtime_ms",
+            "numba.warm_ms_median",
+            "numba.warm_ms",
+        ),
     )
-    python_sec = _first_numeric(
+    python_sec = _first_duration_sec(
         bench,
-        (
+        sec_keys=(
+            "python_sec_median",
             "python_median_sec",
             "python_sec",
             "pure_python_sec",
             "python.median_sec",
             "python.runtime_sec",
         ),
+        ms_keys=(
+            "python_ms_median",
+            "python_ms",
+            "pure_python_ms",
+            "python.ms_median",
+            "python.ms",
+        ),
     )
     warm_speedup = _first_numeric(
         bench,
-        ("warm_speedup", "speedup", "numba_warm_speedup", "numba.warm_speedup"),
+        ("speedup", "warm_speedup", "numba_warm_speedup", "numba.warm_speedup"),
     )
     if warm_speedup is None and numba_warm_sec and python_sec and numba_warm_sec > 0:
         warm_speedup = python_sec / numba_warm_sec
@@ -208,9 +273,11 @@ def _render_numba_vs_python(bench: dict[str, Any] | None) -> None:
     wan_tps = _first_numeric(
         bench,
         (
+            "ticks_per_sec_wan",
             "throughput_wan_ticks_per_sec",
             "numba_throughput_wan_ticks_per_sec",
             "warm_throughput_wan_ticks_per_sec",
+            "numba.ticks_per_sec_wan",
             "numba.throughput_wan_ticks_per_sec",
         ),
     )
@@ -235,39 +302,41 @@ def _render_numba_vs_python(bench: dict[str, Any] | None) -> None:
         "Single-Core Throughput",
         dl.format_float(wan_tps, digits=2, suffix=" 万 Tick/s"),
     )
-    k3.metric("Warm Runtime (Numba @njit)", dl.format_float(numba_warm_sec, digits=4, suffix=" s"))
-    k4.metric(
-        "Cold JIT Compile Time (1st Call)",
-        dl.format_float(cold_compile_sec, digits=3, suffix=" s"),
-    )
+    k3.metric("Warm Runtime (Numba @njit)", _format_duration(numba_warm_sec))
+    k4.metric("Cold JIT Compile Time (1st Call)", _format_duration(cold_compile_sec))
+
+    if "bit_exact_parity" in bench:
+        parity_status = "PASS (100% bit-exact fills & order statuses)" if bench.get("bit_exact_parity") else "FAIL"
+        st.caption(f"Numba `@njit` vs Pure Python Parity: `{parity_status}`")
 
     col_l, col_r = st.columns(2)
     with col_l:
         labels: list[str] = []
-        values: list[float] = []
+        values_ms: list[float] = []
         if python_sec is not None:
             labels.append("Pure Python")
-            values.append(python_sec)
+            values_ms.append(python_sec * 1000.0)
         if cold_compile_sec is not None:
             labels.append("Numba Cold (incl. JIT)")
-            values.append(cold_compile_sec)
+            values_ms.append(cold_compile_sec * 1000.0)
         if numba_warm_sec is not None:
             labels.append("Numba Warm (@njit)")
-            values.append(numba_warm_sec)
+            values_ms.append(numba_warm_sec * 1000.0)
 
         if labels:
             fig_nb = go.Figure(
                 go.Bar(
                     x=labels,
-                    y=values,
-                    text=[f"{v:.4f}s" for v in values],
+                    y=values_ms,
+                    text=[f"{v:.2f} ms" for v in values_ms],
                     textposition="outside",
                 )
             )
+            use_log = min(values_ms) > 0 and max(values_ms) > 20 * min(values_ms)
             fig_nb.update_layout(
                 title="Runtime Comparison: Pure Python vs Numba Cold vs Numba Warm",
-                yaxis_title="Seconds (Log Scale)" if max(values) > 20 * max(min(values), 1e-6) else "Seconds",
-                yaxis_type="log" if min(values) > 0 and max(values) > 20 * min(values) else "linear",
+                yaxis_title="Milliseconds (Log Scale)" if use_log else "Milliseconds",
+                yaxis_type="log" if use_log else "linear",
                 margin={"l": 40, "r": 20, "t": 50, "b": 40},
             )
             st.plotly_chart(fig_nb, width="stretch")

@@ -28,7 +28,7 @@ jobs:
 
       - name: Static syntax compilation check
         run: |
-          python -m compileall -q alphalob benchmarks scripts tests
+          python -m compileall -q alphalob dashboard benchmarks scripts tests
 
       - name: Run anti-test-leakage & look-ahead perturbation gates
         run: |
@@ -36,4 +36,4 @@ jobs:
 
       - name: Run unit & acceptance tests (offline, no large raw data)
         run: |
-          pytest tests/ -v --ignore=tests/acceptance/test_w4_delivery.py -k "not slow and not real_data"
+          pytest tests/ -v -k "not slow and not real_data"

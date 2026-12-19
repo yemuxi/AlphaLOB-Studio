@@ -558,3 +558,184 @@ def test_app_and_all_pages_headless_render_with_mock_reports(
             metric_labels = [m.label for m in at.metric]
             assert any("Cold JIT Compile" in lbl for lbl in metric_labels)
             assert any("Warm Runtime" in lbl for lbl in metric_labels)
+
+
+def test_dashboard_canonical_real_schemas_regression(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """Regression test for D1/D2/D3/D6 using exact canonical make_metrics/bench/exec/dq schemas."""
+    _populate_mock_reports(tmp_path)
+
+    # Overwrite with exact canonical make_metrics.py flat dotted schema
+    def _entry(val: float, src: str, simulated: bool = False) -> dict:
+        return {
+            "value": val,
+            "source_file": src,
+            "git_commit": "abc1234",
+            "config_hash": "deadbeef1234",
+            "data_range": "2024-01-01..2025-12-31",
+            "n_trials": 5,
+            "provisional": True,
+            "simulated": simulated,
+            "notes": "canonical schema test",
+        }
+
+    canonical_metrics = {
+        "bench.polars_vs_pandas.speedup_median": _entry(5.8, "reports/bench_polars_vs_pandas.json"),
+        "bench.polars_vs_pandas.peak_rss_reduction_pct": _entry(
+            48.5, "reports/bench_polars_vs_pandas.json"
+        ),
+        "factor_pool.oos_mean_rankic": _entry(0.0365, "reports/factor_pool_summary.json"),
+        "factor_pool.oos_icir": _entry(0.42, "reports/factor_pool_summary.json"),
+        "backtest.cost_bps_two_side": _entry(30.0, "reports/backtest_summary.json"),
+        "backtest.oos_ann_excess": _entry(0.064, "reports/backtest_summary.json"),
+        "backtest.oos_ir": _entry(1.18, "reports/backtest_summary.json"),
+        "backtest.oos_max_dd": _entry(0.088, "reports/backtest_summary.json"),
+        "bench.numba_vs_python.speedup": _entry(
+            18.4, "reports/bench_numba_vs_python.json", simulated=True
+        ),
+        "bench.numba_vs_python.ticks_per_sec_wan": _entry(
+            24.7, "reports/bench_numba_vs_python.json", simulated=True
+        ),
+        "execution.is_reduction_bps_vs_twap": _entry(
+            1.42, "reports/execution_summary.json", simulated=True
+        ),
+        "execution.is_reduction_bps_vs_vwap": _entry(
+            0.95, "reports/execution_summary.json", simulated=True
+        ),
+    }
+    (tmp_path / "metrics.json").write_text(json.dumps(canonical_metrics), encoding="utf-8")
+
+    # Canonical bench_polars_vs_pandas.json keys (D1)
+    canonical_pp = {
+        "speedup_median": 5.8,
+        "polars_sec_median": 0.145,
+        "pandas_sec_median": 0.841,
+        "polars_peak_rss_mb": 195.0,
+        "pandas_peak_rss_mb": 378.6,
+        "peak_rss_reduction_pct": 48.5,
+        "n_rows": 20000,
+        "repeats": 2,
+        "parity_max_abs_diff": 8.44e-15,
+        "git_commit": "abc1234",
+        "config_hash": "deadbeef1234",
+        "data_range": "2015-01-01..2023-12-31",
+    }
+    (tmp_path / "bench_polars_vs_pandas.json").write_text(
+        json.dumps(canonical_pp), encoding="utf-8"
+    )
+
+    # Canonical bench_numba_vs_python.json ms-based keys (D1)
+    canonical_nb = {
+        "speedup": 18.4,
+        "ticks_per_sec_wan": 24.7,
+        "numba_cold_ms": 442.12,
+        "numba_warm_ms_median": 0.419,
+        "python_ms_median": 7.71,
+        "n_events": 10000,
+        "n_orders": 100,
+        "n_fills": 64,
+        "repeats": 2,
+        "bit_exact_parity": True,
+        "simulated": True,
+        "disclosure": dl.SIMULATED_L2_DISCLOSURE_TEXT,
+        "git_commit": "abc1234",
+        "config_hash": "deadbeef1234",
+        "data_range": "2024-12-01..2024-12-07",
+    }
+    (tmp_path / "bench_numba_vs_python.json").write_text(
+        json.dumps(canonical_nb), encoding="utf-8"
+    )
+
+    # Canonical execution_summary.json with paired_vs_twap & paired_vs_vwap (D3)
+    canonical_exec_sum = {
+        "simulated": True,
+        "disclosure": dl.SIMULATED_L2_DISCLOSURE_TEXT,
+        "paired_vs_twap": {
+            "vwap": {
+                "candidate_algo": "vwap",
+                "baseline_algo": "twap",
+                "mean_reduction_bps": 0.47,
+                "ci95_low": 0.12,
+                "ci95_high": 0.82,
+                "n_episodes": 12,
+            },
+            "rl_ppo": {
+                "candidate_algo": "rl_ppo",
+                "baseline_algo": "twap",
+                "mean_reduction_bps": 1.42,
+                "ci95_low": 0.88,
+                "ci95_high": 1.96,
+                "n_episodes": 12,
+            },
+        },
+        "paired_vs_vwap": {
+            "rl_ppo": {
+                "candidate_algo": "rl_ppo",
+                "baseline_algo": "vwap",
+                "mean_reduction_bps": 0.95,
+                "ci95_low": 0.41,
+                "ci95_high": 1.49,
+                "n_episodes": 12,
+            }
+        },
+    }
+    (tmp_path / "execution_summary.json").write_text(
+        json.dumps(canonical_exec_sum), encoding="utf-8"
+    )
+
+    # Canonical data_quality.json with akshare_cross_check (D6)
+    canonical_dq = {
+        "daily": {
+            "n_rows": 50000,
+            "n_stocks": 300,
+            "suspended_rate": 0.005,
+            "anomaly_rate": 0.0003,
+        },
+        "akshare_cross_check": {
+            "status": "offline_skipped",
+            "reason": "skip_akshare_or_fast_smoke",
+        },
+    }
+    (tmp_path / "data_quality.json").write_text(json.dumps(canonical_dq), encoding="utf-8")
+
+    monkeypatch.setenv("ALPHALOB_REPORTS_DIR", str(tmp_path))
+
+    # D2: app.py binds all 8 canonical KPIs with zero N/A
+    at_app = AppTest.from_file(str(DASHBOARD_DIR / "app.py"), default_timeout=25)
+    at_app.run()
+    assert len(at_app.exception) == 0
+    app_kpis = {m.label: m.value for m in at_app.metric}
+    assert len(app_kpis) == 8
+    assert all(v != "N/A" for v in app_kpis.values()), f"Unbound KPIs in app.py: {app_kpis}"
+
+    # D6: 1_Overview.py handles akshare_cross_check offline_skipped cleanly
+    at_p1 = AppTest.from_file(str(DASHBOARD_DIR / "pages" / "1_Overview.py"), default_timeout=25)
+    at_p1.run()
+    assert len(at_p1.exception) == 0
+    assert any("offline_skipped" in el.value for el in at_p1.info)
+
+    # D3: 5_Optimal_Execution.py renders Paired Bootstrap IS Reduction table from paired_vs_twap/vwap
+    at_p5 = AppTest.from_file(
+        str(DASHBOARD_DIR / "pages" / "5_Optimal_Execution.py"), default_timeout=25
+    )
+    at_p5.run()
+    assert len(at_p5.exception) == 0
+    assert len(at_p5.dataframe) >= 2
+    paired_df = at_p5.dataframe[1].value
+    assert "rl_ppo vs twap" in paired_df["Comparison"].tolist()
+    assert "rl_ppo vs vwap" in paired_df["Comparison"].tolist()
+
+    # D1: 6_Benchmarks.py renders ALL 8 KPIs (incl. Cold JIT & Warm Runtime) with zero N/A
+    at_p6 = AppTest.from_file(
+        str(DASHBOARD_DIR / "pages" / "6_Benchmarks.py"), default_timeout=25
+    )
+    at_p6.run()
+    assert len(at_p6.exception) == 0
+    p6_kpis = {m.label: m.value for m in at_p6.metric}
+    assert len(p6_kpis) == 8
+    assert all(v != "N/A" for v in p6_kpis.values()), f"Unbound KPIs in 6_Benchmarks.py: {p6_kpis}"
+    assert "ms" in p6_kpis["Cold JIT Compile Time (1st Call)"]
+    assert "ms" in p6_kpis["Warm Runtime (Numba @njit)"]
+

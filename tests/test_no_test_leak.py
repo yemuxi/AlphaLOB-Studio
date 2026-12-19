@@ -393,3 +393,43 @@ def test_make_metrics_check_catches_invalid_provenance(tmp_path: Path) -> None:
     bad_src["backtest.oos_ir"]["source_file"] = str(tmp_path / "does_not_exist.json")
     errs2 = check_metrics(bad_src, reports_dir=rep_dir)
     assert any("source_file does not exist" in e for e in errs2)
+
+
+@pytest.mark.parametrize(
+    "tampered_file",
+    ["execution_summary.json", "bench_numba_vs_python.json"],
+)
+def test_make_metrics_cli_check_fails_when_source_simulated_is_false(
+    tmp_path: Path,
+    tampered_file: str,
+) -> None:
+    """CLI regression (D4): make_metrics.py --check must exit non-zero when source sets simulated=False."""
+    rep_dir = tmp_path / "reports"
+    out_json = rep_dir / "metrics.json"
+    _write_mock_reports(rep_dir)
+
+    target = rep_dir / tampered_file
+    payload = json.loads(target.read_text(encoding="utf-8"))
+    payload["simulated"] = False
+    target.write_text(json.dumps(payload), encoding="utf-8")
+
+    proc = subprocess.run(
+        [
+            sys.executable,
+            str(PROJECT_ROOT / "scripts" / "make_metrics.py"),
+            "--reports-dir",
+            str(rep_dir),
+            "--output",
+            str(out_json),
+            "--check",
+        ],
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+    assert proc.returncode != 0, (
+        f"Expected non-zero exit code when {tampered_file} has simulated=False.\n"
+        f"STDOUT:\n{proc.stdout}\nSTDERR:\n{proc.stderr}"
+    )
+    assert "MUST set simulated=True" in proc.stderr
+

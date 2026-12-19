@@ -26,8 +26,8 @@ def _extract_kpis(metrics: dict[str, Any] | None) -> list[tuple[str, str, str]]:
         (
             "OOS Ann. Excess Return",
             (
-                "ashare.oos_ann_excess",
                 "backtest.oos_ann_excess",
+                "ashare.oos_ann_excess",
                 "portfolio.oos_ann_excess",
                 "oos_ann_excess",
             ),
@@ -36,8 +36,8 @@ def _extract_kpis(metrics: dict[str, Any] | None) -> list[tuple[str, str, str]]:
         (
             "OOS Information Ratio",
             (
-                "ashare.oos_ir",
                 "backtest.oos_ir",
+                "ashare.oos_ir",
                 "portfolio.oos_ir",
                 "oos_ir",
             ),
@@ -46,16 +46,17 @@ def _extract_kpis(metrics: dict[str, Any] | None) -> list[tuple[str, str, str]]:
         (
             "OOS Max Drawdown",
             (
-                "ashare.oos_max_dd",
                 "backtest.oos_max_dd",
+                "ashare.oos_max_dd",
                 "portfolio.oos_max_dd",
                 "oos_max_dd",
             ),
             "pct",
         ),
         (
-            "Ensemble OOS RankIC",
+            "Factor Pool OOS RankIC",
             (
+                "factor_pool.oos_mean_rankic",
                 "models.ensemble_oos_rankic",
                 "models.ensemble_all_rankic",
                 "ashare.ensemble_rankic",
@@ -66,8 +67,8 @@ def _extract_kpis(metrics: dict[str, Any] | None) -> list[tuple[str, str, str]]:
         (
             "RL Execution IS Reduction vs TWAP",
             (
+                "execution.is_reduction_bps_vs_twap",
                 "execution.rl_vs_twap_is_reduction_bps",
-                "execution.is_reduction_vs_twap_bps",
                 "crypto.rl_vs_twap_is_reduction_bps",
                 "rl_vs_twap_is_reduction_bps",
             ),
@@ -76,6 +77,7 @@ def _extract_kpis(metrics: dict[str, Any] | None) -> list[tuple[str, str, str]]:
         (
             "Polars vs Pandas Speedup",
             (
+                "bench.polars_vs_pandas.speedup_median",
                 "benchmarks.polars_speedup",
                 "benchmarks.polars_vs_pandas_speedup",
                 "polars_speedup",
@@ -85,6 +87,7 @@ def _extract_kpis(metrics: dict[str, Any] | None) -> list[tuple[str, str, str]]:
         (
             "Numba @njit Warm Speedup",
             (
+                "bench.numba_vs_python.speedup",
                 "benchmarks.numba_warm_speedup",
                 "benchmarks.numba_vs_python_speedup",
                 "numba_warm_speedup",
@@ -94,6 +97,7 @@ def _extract_kpis(metrics: dict[str, Any] | None) -> list[tuple[str, str, str]]:
         (
             "Numba Throughput",
             (
+                "bench.numba_vs_python.ticks_per_sec_wan",
                 "benchmarks.numba_throughput_wan_ticks_per_sec",
                 "benchmarks.throughput_wan_ticks_per_sec",
                 "numba_throughput_wan_ticks_per_sec",
