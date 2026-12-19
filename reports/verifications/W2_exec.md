@@ -55,3 +55,7 @@
 - **P0 Defects**: None (`0`)
 - **P1 Defects**: None (`0`)
 - **Production Code Modified by Verifier**: None (strictly verified via `git diff --name-only`).
+
+## CI portability note
+Added skip guards (pytest.skip when gitignored raw Binance parquet absent) to the real-data tests in this report's test file (test_w1_engine calibration train-date test; test_w2_exec real 2024-12-01 integration). Assertions unchanged; with data present they run identically. Verified: skipped in a data-less cwd copy, passed locally.
+

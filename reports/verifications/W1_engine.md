@@ -93,3 +93,7 @@ git diff --name-only
 | **P0-2** | P0 (Critical) | `EVENT_TRADE_MARKET` multi-level sweep mismatch causing crossed books | `alphalob/sim/lob_sim.py:552-566` | **CLOSED (VERIFIED)** — 0 crossed books across 5,000 & 10,000 real `2024-12-01` trades |
 | **P1-1** | P1 (High) | `InteractiveLOBEnv` `t0` feed latency causal leak | `alphalob/engine/lob_engine.py:2148-2188`, `2461-2480` | **CLOSED (VERIFIED)** — isolated for `start_idx=0`, `start_idx > 0`, and own `t0` taker fills |
 | **P2-1** | P2 (Minor) | `_fit_depth_profile` 7-tuple annotation for 8-tuple return | `alphalob/data/calibrate.py:106` | **CLOSED (VERIFIED)** — 8-tuple annotation matches runtime types |
+
+## CI portability note
+Added skip guards (pytest.skip when gitignored raw Binance parquet absent) to the real-data tests in this report's test file (test_w1_engine calibration train-date test; test_w2_exec real 2024-12-01 integration). Assertions unchanged; with data present they run identically. Verified: skipped in a data-less cwd copy, passed locally.
+

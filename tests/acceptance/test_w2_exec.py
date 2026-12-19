@@ -1082,6 +1082,11 @@ def test_w2_real_2024_12_01_simulated_integration_and_full_sweeps() -> None:
     """Real Binance 2024-12-01 (TRAIN ONLY) integration: all 4 algos + full latency & queue sweeps."""
     raw_dir = Path("data/raw/crypto")
     train_date = "2024-12-01"
+    if not (
+        (raw_dir / "aggTrades" / "BTCUSDT" / f"{train_date}.parquet").exists()
+        and (raw_dir / "bookDepth" / "BTCUSDT" / f"{train_date}.parquet").exists()
+    ):
+        pytest.skip("real Binance parquet not available (gitignored raw data)")
 
     # STRICTLY TRAIN DATE ONLY — NEVER touch 2024-12-08..2024-12-10
     trades_full = clean_aggtrades(load_aggtrades(raw_dir, "BTCUSDT", train_date))

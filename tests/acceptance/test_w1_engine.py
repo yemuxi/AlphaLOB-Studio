@@ -195,6 +195,18 @@ class TestCryptoTestPeriodLock:
         ]
         assert forbidden_test_dates == {"2024-12-08", "2024-12-09", "2024-12-10"}
 
+        missing_train_files = [
+            str(RAW_CRYPTO_DIR / kind / "BTCUSDT" / f"{d}.parquet")
+            for d in expected_train_dates
+            for kind in ("aggTrades", "bookDepth")
+            if not (RAW_CRYPTO_DIR / kind / "BTCUSDT" / f"{d}.parquet").exists()
+        ]
+        if missing_train_files:
+            pytest.skip(
+                "real Binance parquet not available (gitignored raw data): "
+                f"{len(missing_train_files)} train-date files missing"
+            )
+
         accessed_trade_dates: list[str] = []
         accessed_depth_dates: list[str] = []
         orig_load_aggtrades = crypto_mod.load_aggtrades
