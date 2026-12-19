@@ -276,11 +276,76 @@ def test_suspension_blocks_both_buy_and_sell_and_freezes_shares() -> None:
     assert float(day2["sell_notional"][0]) == pytest.approx(0.0)
     assert float(day2["cost_cny"][0]) == pytest.approx(0.0)
 
-    # Holdings remain frozen on Day 2
+    # Holdings and NAV remain strictly frozen at Day 1 mark price on Day 2 (zero phantom PnL)
+    day1 = eq_df.filter(pl.col("date") == dates[1])
+    assert float(day2["holdings_value"][0]) == pytest.approx(float(day1["holdings_value"][0]), abs=1e-9)
+    assert float(day2["nav"][0]) == pytest.approx(float(day1["nav"][0]), abs=1e-9)
+    assert float(day2["port_ret"][0]) == pytest.approx(0.0, abs=1e-12)
     w1_d2 = real_w.filter((pl.col("date") == dates[2]) & (pl.col("code") == "sh.600001"))["weight"][0]
     w2_d2 = real_w.filter((pl.col("date") == dates[2]) & (pl.col("code") == "sh.600002"))["weight"][0]
     assert w1_d2 > 0.7
     assert w2_d2 == pytest.approx(0.0)
+
+
+def test_suspended_stock_freezes_mark_price_against_phantom_pnl() -> None:
+    """Regression D1: suspended bar with +40% adj_close MUST NOT generate phantom PnL."""
+    overrides = {
+        (1, "sh.600001"): {
+            "open": 10.0,
+            "high": 10.0,
+            "low": 10.0,
+            "close": 10.0,
+            "vwap": 10.0,
+            "adj_close": 10.0,
+            "adj_vwap": 10.0,
+        },
+        # Day 2 suspended with +40% changed adj_close (14.0) — must stay frozen at 10.0!
+        (2, "sh.600001"): {
+            "is_suspended": True,
+            "volume": 0.0,
+            "amount": 0.0,
+            "close": 14.0,
+            "vwap": 14.0,
+            "adj_close": 14.0,
+            "adj_vwap": 14.0,
+        },
+        # Day 3 resumes trading at 14.0 -> gap recognized only upon resumption
+        (3, "sh.600001"): {
+            "is_suspended": False,
+            "open": 14.0,
+            "high": 14.0,
+            "low": 14.0,
+            "close": 14.0,
+            "vwap": 14.0,
+            "adj_close": 14.0,
+            "adj_vwap": 14.0,
+        },
+    }
+    daily_df, uni_df, dates = _make_mini_daily(n_days=5, overrides=overrides)
+    w_df = pl.DataFrame(
+        [
+            {"date": dates[0], "code": "sh.600001", "weight": 0.5},
+            {"date": dates[1], "code": "sh.600001", "weight": 0.0},  # Sell attempt blocked on Day 2
+            {"date": dates[2], "code": "sh.600001", "weight": 0.5},  # Hold through Day 3 resumption
+        ]
+    )
+
+    bt = AShareBacktester(cost_bps_two_side=0.0, initial_capital=1e7)
+    eq_df, _, summary = bt.run(w_df, daily_df, uni_df)
+
+    d1 = eq_df.filter(pl.col("date") == dates[1])
+    d2 = eq_df.filter(pl.col("date") == dates[2])
+    d3 = eq_df.filter(pl.col("date") == dates[3])
+
+    assert summary["n_blocked_suspended"] == 1
+    assert summary["n_blocked_sells"] == 1
+    assert float(d1["holdings_value"][0]) == pytest.approx(5_000_000.0, abs=1e-6)
+    # Day 2 (suspended): holdings and NAV remain strictly frozen at 5M / 10M, zero return
+    assert float(d2["holdings_value"][0]) == pytest.approx(5_000_000.0, abs=1e-6)
+    assert float(d2["nav"][0]) == pytest.approx(10_000_000.0, abs=1e-6)
+    assert float(d2["port_ret"][0]) == pytest.approx(0.0, abs=1e-12)
+    # Day 3 (resumed at 14.0): 500k shares worth 7M -> NAV rises to 12M
+    assert float(d3["nav"][0]) == pytest.approx(12_000_000.0, abs=1e-6)
 
 
 def test_liquidity_participation_cap_and_split_unit_consistency() -> None:

@@ -241,6 +241,69 @@ class AShareBacktester:
             initial_capital=float(initial_capital),
         )
 
+    def _resolve_ref_price(
+        self,
+        code: str,
+        bar: Mapping[str, Any] | None,
+        state: PortfolioState,
+    ) -> float:
+        """Resolve execution/valuation reference price, freezing suspended stocks at prior mark."""
+        if self.enforce_suspension and _is_suspended_bar(bar):
+            prev_px = float(state.last_mark_price.get(code, 0.0))
+            if prev_px > 0.0:
+                return prev_px
+            if (
+                bar is not None
+                and bar.get("adj_close") is not None
+                and np.isfinite(bar["adj_close"])
+                and float(bar["adj_close"]) > 0.0
+            ):
+                return float(bar["adj_close"])
+            return 0.0
+        if (
+            bar is not None
+            and bar.get("adj_vwap") is not None
+            and np.isfinite(bar["adj_vwap"])
+            and float(bar["adj_vwap"]) > 0.0
+        ):
+            return float(bar["adj_vwap"])
+        if (
+            bar is not None
+            and bar.get("adj_close") is not None
+            and np.isfinite(bar["adj_close"])
+            and float(bar["adj_close"]) > 0.0
+        ):
+            return float(bar["adj_close"])
+        return float(state.last_mark_price.get(code, 0.0))
+
+    def _resolve_mark_price(
+        self,
+        code: str,
+        bar: Mapping[str, Any] | None,
+        state: PortfolioState,
+    ) -> float:
+        """Resolve end-of-day mark-to-market price, freezing suspended stocks at prior mark."""
+        if self.enforce_suspension and _is_suspended_bar(bar):
+            prev_px = float(state.last_mark_price.get(code, 0.0))
+            if prev_px > 0.0:
+                return prev_px
+            if (
+                bar is not None
+                and bar.get("adj_close") is not None
+                and np.isfinite(bar["adj_close"])
+                and float(bar["adj_close"]) > 0.0
+            ):
+                return float(bar["adj_close"])
+            return 0.0
+        if (
+            bar is not None
+            and bar.get("adj_close") is not None
+            and np.isfinite(bar["adj_close"])
+            and float(bar["adj_close"]) > 0.0
+        ):
+            return float(bar["adj_close"])
+        return float(state.last_mark_price.get(code, 0.0))
+
     def create_initial_state(self) -> PortfolioState:
         """Create a fresh all-cash :class:`PortfolioState`."""
         return PortfolioState(cash=self.initial_capital)
@@ -626,17 +689,7 @@ class AShareBacktester:
                     if qty <= 1e-12:
                         continue
                     bar = bars_curr.get(code)
-                    if bar is not None and not _is_suspended_bar(bar):
-                        px_ref = float(bar["adj_vwap"])
-                    elif (
-                        bar is not None
-                        and bar.get("adj_close") is not None
-                        and np.isfinite(bar["adj_close"])
-                        and float(bar["adj_close"]) > 0.0
-                    ):
-                        px_ref = float(bar["adj_close"])
-                    else:
-                        px_ref = float(state.last_mark_price.get(code, 0.0))
+                    px_ref = self._resolve_ref_price(code, bar, state)
                     nav_ref += qty * px_ref
 
                 # Deterministic sorted union of held codes and target codes
@@ -651,17 +704,7 @@ class AShareBacktester:
                     w_tgt = float(target_w.get(code, 0.0))
                     bar = bars_curr.get(code)
 
-                    if bar is not None and not _is_suspended_bar(bar):
-                        exec_px = float(bar["adj_vwap"])
-                    elif (
-                        bar is not None
-                        and bar.get("adj_close") is not None
-                        and np.isfinite(bar["adj_close"])
-                        and float(bar["adj_close"]) > 0.0
-                    ):
-                        exec_px = float(bar["adj_close"])
-                    else:
-                        exec_px = float(state.last_mark_price.get(code, 0.0))
+                    exec_px = self._resolve_ref_price(code, bar, state)
 
                     cur_notional = cur_qty * exec_px
                     tgt_notional = w_tgt * nav_ref
@@ -804,10 +847,16 @@ class AShareBacktester:
             stamp_duty_cny = float(cost_detail["stamp_duty"])
             slippage_cny = float(cost_detail["slippage"])
 
-            # Update last_mark_price from day t close for all stocks present on day t
+            # Update last_mark_price from day t close ONLY for tradable bars
+            # (suspended bars keep their previous mark price; initialize only if unseen).
             for code, bar in bars_curr.items():
                 ac = bar.get("adj_close")
-                if ac is not None and np.isfinite(ac) and float(ac) > 0.0:
+                if ac is None or not np.isfinite(ac) or float(ac) <= 0.0:
+                    continue
+                if self.enforce_suspension and _is_suspended_bar(bar):
+                    if code not in state.last_mark_price:
+                        state.last_mark_price[code] = float(ac)
+                else:
                     state.last_mark_price[code] = float(ac)
 
             # Mark-to-market holdings at day t adj_close (frozen stocks use last_mark_price)
@@ -817,23 +866,7 @@ class AShareBacktester:
                 if qty <= 1e-12:
                     continue
                 bar = bars_curr.get(code)
-                if (
-                    bar is not None
-                    and not bool(bar.get("is_suspended", False))
-                    and bar.get("adj_close") is not None
-                    and np.isfinite(bar["adj_close"])
-                    and float(bar["adj_close"]) > 0.0
-                ):
-                    mark_px = float(bar["adj_close"])
-                elif (
-                    bar is not None
-                    and bar.get("adj_close") is not None
-                    and np.isfinite(bar["adj_close"])
-                    and float(bar["adj_close"]) > 0.0
-                ):
-                    mark_px = float(bar["adj_close"])
-                else:
-                    mark_px = float(state.last_mark_price.get(code, 0.0))
+                mark_px = self._resolve_mark_price(code, bar, state)
                 val = qty * mark_px
                 pos_values[code] = val
                 holdings_value += val
