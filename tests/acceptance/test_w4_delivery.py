@@ -353,6 +353,9 @@ def test_dashboard_pages_1_to_4_render_real_e2e_reports(
     at_p1.run()
     assert len(at_p1.exception) == 0, f"1_Overview.py raised: {at_p1.exception}"
     assert any("PROVISIONAL" in w.value for w in at_p1.warning)
+    assert any("offline_skipped" in el.value for el in at_p1.info), (
+        "1_Overview.py did not render akshare_cross_check offline_skipped status from real data_quality.json."
+    )
     p1_metrics = {m.label: m.value for m in at_p1.metric}
     assert p1_metrics.get("Ann. Excess Return") != "N/A"
     assert p1_metrics.get("Information Ratio (IR)") != "N/A"
@@ -419,11 +422,15 @@ def test_dashboard_page_6_benchmarks_renders_real_cold_and_warm_kpis(
     assert any("SIMULATED L2" in w.value for w in at_p6.warning)
 
     p6_metrics = {m.label: m.value for m in at_p6.metric}
+    assert len(p6_metrics) == 8, f"Expected 8 KPI cards on 6_Benchmarks.py, got {len(p6_metrics)}: {p6_metrics}"
     na_p6_kpis = {lbl: val for lbl, val in p6_metrics.items() if val == "N/A"}
     assert not na_p6_kpis, (
         f"6_Benchmarks.py failed to bind real benchmark JSON fields (got N/A): {na_p6_kpis}. "
         f"All metrics: {p6_metrics}"
     )
+    assert any(u in p6_metrics["Cold JIT Compile Time (1st Call)"] for u in ("ms", "s"))
+    assert any(u in p6_metrics["Warm Runtime (Numba @njit)"] for u in ("ms", "s"))
+    assert any("bit-exact" in c.value for c in at_p6.caption)
 
 
 # ---------------------------------------------------------------------------
@@ -723,6 +730,46 @@ def test_make_metrics_cli_check_fails_loudly_on_tampered_inputs(
         "instead of failing loudly!"
     )
 
+    # Case 5: simulated=False on bench_numba_vs_python.json -> CLI MUST fail loudly
+    d5 = _clone_reports("case_numba_simulated_false")
+    nb5 = json.loads((d5 / "bench_numba_vs_python.json").read_text(encoding="utf-8"))
+    nb5["simulated"] = False
+    (d5 / "bench_numba_vs_python.json").write_text(json.dumps(nb5), encoding="utf-8")
+    p5 = _run_cmd(
+        [
+            sys.executable,
+            str(SCRIPTS_DIR / "make_metrics.py"),
+            "--reports-dir",
+            str(d5),
+            "--output",
+            str(d5 / "metrics.json"),
+            "--check",
+        ]
+    )
+    assert p5.returncode != 0, (
+        "make_metrics.py --check silently overwrote bench_numba_vs_python.json simulated=False to True!"
+    )
+
+    # Case 6: missing 'simulated' key on execution_summary.json -> defaults to False and MUST fail loudly
+    d6 = _clone_reports("case_simulated_missing")
+    ex6 = json.loads((d6 / "execution_summary.json").read_text(encoding="utf-8"))
+    ex6.pop("simulated", None)
+    (d6 / "execution_summary.json").write_text(json.dumps(ex6), encoding="utf-8")
+    p6 = _run_cmd(
+        [
+            sys.executable,
+            str(SCRIPTS_DIR / "make_metrics.py"),
+            "--reports-dir",
+            str(d6),
+            "--output",
+            str(d6 / "metrics.json"),
+            "--check",
+        ]
+    )
+    assert p6.returncode != 0, (
+        "make_metrics.py --check must fail when execution_summary.json omits 'simulated'!"
+    )
+
 
 def test_make_metrics_render_resume_switches_framing_honestly(
     e2e_smoke_env: dict[str, Path], tmp_path: Path
@@ -844,7 +891,10 @@ def test_ci_workflow_yaml_valid_and_runs_acceptance_suite() -> None:
     for match in re.findall(r"tests/[A-Za-z0-9_./-]+\.py", combined):
         assert (PROJECT_ROOT / match).is_file(), f"CI references non-existent test file: {match}"
 
-    # CI must NOT ignore tests/acceptance/test_w4_delivery.py
+    # CI must NOT ignore tests/acceptance/test_w4_delivery.py and must compile dashboard
     assert "--ignore=tests/acceptance/test_w4_delivery.py" not in combined, (
         ".github/workflows/ci.yml permanently ignores tests/acceptance/test_w4_delivery.py!"
+    )
+    assert re.search(r"compileall[^\n]*\bdashboard\b", combined) is not None, (
+        ".github/workflows/ci.yml compileall step does not include dashboard!"
     )

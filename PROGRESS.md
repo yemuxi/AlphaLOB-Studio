@@ -14,7 +14,7 @@ Status Legend: `PENDING` | `BUILDING` | `PAUSED_WIP` | `READY_FOR_VERIFY` | `VER
 | Script | Status | Disk Progress | Log / Resume Command |
 |---|---|---|---|
 | `scripts/download_crypto.py` | **DONE** | **10/10 dates** BTCUSDT `aggTrades` (~18M rows) & `bookDepth` (288k rows) in `data/raw/crypto/` (`2024-12-01`..`2024-12-10`; test lock on `12-08`..`12-10`) | `logs/download_crypto.log` (complete) |
-| `scripts/download_ashare.py --profile mvp` | **RUNNING** | Constituents (`18,399` rows), industry (`5,565` rows), indices DONE; **657/657** historical HS300 daily stocks **100% DONE** (`failed=0`); now downloading 200 ZZ500 5-min stocks (`2022–2025`) | `logs/download_ashare.log` (active in background) |
+| `scripts/download_ashare.py --profile mvp` | **PAUSED_FOR_MVP_RUN (Resumable)** | Constituents (`18,399` rows), industry (`5,565` rows), indices DONE; **657/657** historical HS300 daily stocks **100% DONE** (`failed=0`); **49/200** ZZ500 5-min stocks (`2022–2025`) cached cleanly for MVP run | Resume full 200 min5 later via `.venv\Scripts\python scripts\download_ashare.py --profile mvp` |
 
 ---
 
@@ -32,10 +32,10 @@ Status Legend: `PENDING` | `BUILDING` | `PAUSED_WIP` | `READY_FOR_VERIFY` | `VER
 | W2-M6 | 2 | Optimal execution (`TWAP`, `VWAP`, `Almgren-Chriss`, `OptimalExecutionEnv`, `PPOExecutionAgent`), paired IS bootstrap CI & latency/queue sweeps | Builder-Execution | Verifier-Portfolio-Exec | **VERIFIED_DONE** | 0 | `reports/verifications/W2_exec.md` | `8a538fb` |
 | W3-M3b | 3 | AlphaGen PPO RL factor mining (`stats.py`, `pool.py`, `rl_env.py`, `policy.py`, `ppo.py`), orthogonal dedup, Holm/DSR | Builder-RLMining | Verifier-Mining-Backtest | **VERIFIED_DONE** | 0 | `reports/verifications/W3_core.md` | `0647dc1` |
 | W3-M5b | 3 | A-share event backtest (`T+1`, limits, suspension, 5% liquidity cap, costs) & CNE-like Barra style attribution (`analytics/`, `backtest/`) | Builder-BacktestAttr | Verifier-Mining-Backtest | **VERIFIED_DONE** | 1 | `reports/verifications/W3_core.md` | `e34c208` |
-| W4-M7a | 4 | Streamlit multi-page read-only dashboard (`dashboard/app.py`, `dashboard/pages/`) | Builder-Dashboard | Verifier-UI-Benchmarks | **VERIFYING** | 1 | `reports/verifications/W4_delivery.md` | - |
-| W4-M7b | 4 | Polars vs Pandas RSS/speed & Numba vs Python benchmarks, `scripts/run_pipeline.py`, `scripts/final_eval.py`, `scripts/make_metrics.py`, `README.md`, `docs/design.md`, GitHub CI | Builder-BenchDocs | Verifier-UI-Benchmarks | **VERIFYING** | 1 | `reports/verifications/W4_delivery.md` | - |
+| W4-M7a | 4 | Streamlit multi-page read-only dashboard (`dashboard/app.py`, `dashboard/pages/`) | Builder-Dashboard | Verifier-UI-Benchmarks | **VERIFIED_DONE** | 1 | `reports/verifications/W4_delivery.md` | `c4ea058` |
+| W4-M7b | 4 | Polars vs Pandas RSS/speed & Numba vs Python benchmarks, `scripts/run_pipeline.py`, `scripts/final_eval.py`, `scripts/make_metrics.py`, `README.md`, `docs/design.md`, GitHub CI | Builder-BenchDocs | Verifier-UI-Benchmarks | **VERIFIED_DONE** | 1 | `reports/verifications/W4_delivery.md` | `c4ea058` |
 | W5-AUD | 5 | Read-only Final Audit (anti-leakage, test-period single-read lock, `metrics.json` provenance, zero hardcoded numbers, disclosures) | - | Auditor (Read-Only) | **PENDING** | 0 | `reports/audit.md` | - |
-| FINAL | Final | End-to-end MVP pipeline run on real data, `make_metrics.py --check`, `resume_final.md` (with `provisional: true`) | Coordinator | Auditor | **PENDING** | 0 | `reports/audit.md` | - |
+| FINAL | Final | End-to-end MVP pipeline run on real data, `make_metrics.py --check`, `resume_final.md` (with `provisional: true`) | Coordinator | Auditor | **BUILDING** | 0 | `reports/audit.md` | - |
 
 ---
 
