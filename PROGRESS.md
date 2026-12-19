@@ -1,8 +1,9 @@
 # PROGRESS.md — AlphaLOB-Studio Task State Machine & Pause Handoff
 
-> **Status**: `PAUSED_BY_USER` at `2026-12-18 22:27 +08:00`
-> **Last Verified Git Commit (Wave 0–Wave 2)**: `890d9a9` (`master`)
+> **Status**: `RUNNING (Resumed Wave 3)` at `2026-12-19 08:33 +08:00`
+> **Last Verified Git Commit (Wave 0–Wave 2)**: `890d9a9` (`master`); pause snapshot `c26bed5`
 > **Architecture Constitution**: Read `AGENTS.md` and `alphalob/schema.py` before resuming.
+> **Quota-Safe Checkpointing**: Agents cannot read platform 5h quota %, so Coordinator checkpoints `PROGRESS.md` + git commit at every single Builder/Verifier milestone.
 
 Status Legend: `PENDING` | `BUILDING` | `PAUSED_WIP` | `READY_FOR_VERIFY` | `VERIFYING` | `REJECTED` | `VERIFIED_DONE` | `BLOCKED`
 
@@ -29,8 +30,8 @@ Status Legend: `PENDING` | `BUILDING` | `PAUSED_WIP` | `READY_FOR_VERIFY` | `VER
 | W2-M4 | 2 | Purged Walk-Forward splits + embargo, Ridge, LightGBM, CUDA GRU, IC-weighted ensemble & 4-config ablation | Builder-Models | Verifier-Factors-Splits | **VERIFIED_DONE** | 1 | `reports/verifications/W2_quant.md` | `890d9a9` |
 | W2-M5a | 2 | Multi-factor causal covariance (`constraints.py`), A-share cost model (`costs.py`), CVXPY enhanced-index optimizer (`optimizer.py`) | Builder-Portfolio | Verifier-Portfolio-Exec | **VERIFIED_DONE** | 0 | `reports/verifications/W2_exec.md` | `8a538fb` |
 | W2-M6 | 2 | Optimal execution (`TWAP`, `VWAP`, `Almgren-Chriss`, `OptimalExecutionEnv`, `PPOExecutionAgent`), paired IS bootstrap CI & latency/queue sweeps | Builder-Execution | Verifier-Portfolio-Exec | **VERIFIED_DONE** | 0 | `reports/verifications/W2_exec.md` | `8a538fb` |
-| W3-M3b | 3 | AlphaGen PPO RL factor mining (`stats.py`, `pool.py`, `rl_env.py`, `policy.py`, `ppo.py`), orthogonal dedup, Holm/DSR | Builder-RLMining | Verifier-Mining-Backtest | **PAUSED_WIP** | 0 | `reports/verifications/W3_core.md` | - |
-| W3-M5b | 3 | A-share event backtest (`T+1`, limits, suspension, 5% liquidity cap, costs) & CNE-like Barra style attribution (`analytics/`, `backtest/`) | Builder-BacktestAttr | Verifier-Mining-Backtest | **PAUSED_WIP** | 0 | `reports/verifications/W3_core.md` | - |
+| W3-M3b | 3 | AlphaGen PPO RL factor mining (`stats.py`, `pool.py`, `rl_env.py`, `policy.py`, `ppo.py`), orthogonal dedup, Holm/DSR | Builder-RLMining | Verifier-Mining-Backtest | **VERIFYING** | 0 | `reports/verifications/W3_core.md` | - |
+| W3-M5b | 3 | A-share event backtest (`T+1`, limits, suspension, 5% liquidity cap, costs) & CNE-like Barra style attribution (`analytics/`, `backtest/`) | Builder-BacktestAttr | Verifier-Mining-Backtest | **VERIFYING** | 0 | `reports/verifications/W3_core.md` | - |
 | W4-M7a | 4 | Streamlit multi-page read-only dashboard (`dashboard/app.py`, `dashboard/pages/`) | Builder-Dashboard | Verifier-UI-Benchmarks | **PENDING** | 0 | `reports/verifications/W4_delivery.md` | - |
 | W4-M7b | 4 | Polars vs Pandas RSS/speed & Numba vs Python benchmarks, `scripts/run_pipeline.py`, `scripts/final_eval.py`, `scripts/make_metrics.py`, `README.md`, `docs/design.md`, GitHub CI | Builder-BenchDocs | Verifier-UI-Benchmarks | **PENDING** | 0 | `reports/verifications/W4_delivery.md` | - |
 | W5-AUD | 5 | Read-only Final Audit (anti-leakage, test-period single-read lock, `metrics.json` provenance, zero hardcoded numbers, disclosures) | - | Auditor (Read-Only) | **PENDING** | 0 | `reports/audit.md` | - |
