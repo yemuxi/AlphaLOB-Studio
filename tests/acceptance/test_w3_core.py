@@ -863,6 +863,228 @@ def test_ashare_microstructure_t1_limits_suspension_and_liquidity_split() -> Non
     assert float(d2_row["port_ret"][0]) == pytest.approx(0.0, abs=1e-12)
 
 
+def test_multiday_suspension_freeze_exact_resumption_and_non_suspended_rebalance() -> None:
+    """Independently verify multi-day suspension mark freeze, exact resumption PnL, and rebalance isolation.
+
+    Covers:
+    - 3-day suspension combining explicit is_suspended=True with bogus +60% adj_close (Day 2),
+      zero-volume implicit suspension with bogus -60% adj_close (Day 3), and missing bar row (Day 4).
+    - Zero phantom PnL during all 3 suspended days.
+    - Bit-for-bit identical rebalance of other non-suspended holdings (nav_ref uncontaminated by
+      suspended bogus prices) vs a control run with unchanged suspended prices.
+    - Exact resumption PnL on Day 5 (both held mark-to-market and immediate resumption liquidation
+      with 30 bps cost reconciliation).
+    """
+    codes = ("sh.600001", "sh.600002", "sz.000001")
+    n_days = 7
+    base_px = {"sh.600001": 10.0, "sh.600002": 20.0, "sz.000001": 25.0}
+
+    def _build_panel(bogus_d2_px: float, bogus_d3_px: float, drop_d4: bool) -> tuple[pl.DataFrame, pl.DataFrame, list[dt.date]]:
+        overrides: dict[tuple[int, str], dict] = {}
+        # Flatten all baseline prices across all days for exact analytical accounting
+        for d_idx in range(n_days):
+            for c, p in base_px.items():
+                overrides[(d_idx, c)] = {
+                    "open": p, "high": p, "low": p, "close": p, "vwap": p,
+                    "adj_open": p, "adj_high": p, "adj_low": p, "adj_close": p, "adj_vwap": p,
+                }
+        # Day 2: explicit suspension with bogus price jump (+60% in adversarial case)
+        overrides[(2, "sh.600001")].update(
+            {
+                "is_suspended": True,
+                "volume": 0.0,
+                "amount": 0.0,
+                "close": bogus_d2_px,
+                "vwap": bogus_d2_px,
+                "adj_close": bogus_d2_px,
+                "adj_vwap": bogus_d2_px,
+            }
+        )
+        # Day 3: implicit zero-volume suspension with bogus price crash (-60% in adversarial case)
+        overrides[(3, "sh.600001")].update(
+            {
+                "is_suspended": False,
+                "volume": 0.0,
+                "amount": 0.0,
+                "close": bogus_d3_px,
+                "vwap": bogus_d3_px,
+                "adj_close": bogus_d3_px,
+                "adj_vwap": bogus_d3_px,
+            }
+        )
+        # Day 4: explicit suspension (or completely dropped row if drop_d4=True)
+        overrides[(4, "sh.600001")].update(
+            {
+                "is_suspended": True,
+                "volume": 0.0,
+                "amount": 0.0,
+                "close": 19.0,
+                "vwap": 19.0,
+                "adj_close": 19.0,
+                "adj_vwap": 19.0,
+            }
+        )
+        # Day 5: resumption at adj_vwap=12.5, adj_close=13.5
+        overrides[(5, "sh.600001")].update(
+            {
+                "is_suspended": False,
+                "open": 12.5,
+                "high": 13.5,
+                "low": 12.5,
+                "close": 13.5,
+                "vwap": 12.5,
+                "adj_open": 12.5,
+                "adj_high": 13.5,
+                "adj_low": 12.5,
+                "adj_close": 13.5,
+                "adj_vwap": 12.5,
+            }
+        )
+        # Day 6: post-resumption tradable at 14.0
+        overrides[(6, "sh.600001")].update(
+            {
+                "is_suspended": False,
+                "open": 14.0,
+                "high": 14.0,
+                "low": 14.0,
+                "close": 14.0,
+                "vwap": 14.0,
+                "adj_open": 14.0,
+                "adj_high": 14.0,
+                "adj_low": 14.0,
+                "adj_close": 14.0,
+                "adj_vwap": 14.0,
+            }
+        )
+        daily_df, uni_df, dates = _make_daily_panel(n_days=n_days, codes=codes, overrides=overrides)
+        if drop_d4:
+            daily_df = daily_df.filter(~((pl.col("date") == dates[4]) & (pl.col("code") == "sh.600001")))
+        return daily_df, uni_df, dates
+
+    daily_adv, uni_df, dates = _build_panel(bogus_d2_px=16.0, bogus_d3_px=4.0, drop_d4=True)
+    daily_ctrl, _, _ = _build_panel(bogus_d2_px=10.0, bogus_d3_px=10.0, drop_d4=False)
+
+    # Sub-case A: Held through Day 5 resumption (no signal on Day 4 -> pure MTM on Day 5), liquidated on Day 6
+    w_hold = pl.DataFrame(
+        [
+            # Day 0 -> executes Day 1: 40% sh.600001 (4M), 40% sh.600002 (4M), 0% sz.000001, 20% cash (2M)
+            {"date": dates[0], "code": "sh.600001", "weight": 0.40},
+            {"date": dates[0], "code": "sh.600002", "weight": 0.40},
+            {"date": dates[0], "code": "sz.000001", "weight": 0.00},
+            # Day 1 -> executes Day 2: try selling suspended sh.600001 (blocked), rebalance B 0.4->0.1 & C 0.0->0.3
+            {"date": dates[1], "code": "sh.600001", "weight": 0.00},
+            {"date": dates[1], "code": "sh.600002", "weight": 0.10},
+            {"date": dates[1], "code": "sz.000001", "weight": 0.30},
+            # Day 2 -> executes Day 3: hold during Day 3 zero-volume suspension
+            {"date": dates[2], "code": "sh.600001", "weight": 0.40},
+            {"date": dates[2], "code": "sh.600002", "weight": 0.10},
+            {"date": dates[2], "code": "sz.000001", "weight": 0.30},
+            # Day 3 -> executes Day 4 (missing bar for sh.600001): rebalance B 0.10->0.25 & C 0.30->0.15
+            {"date": dates[3], "code": "sh.600001", "weight": 0.40},
+            {"date": dates[3], "code": "sh.600002", "weight": 0.25},
+            {"date": dates[3], "code": "sz.000001", "weight": 0.15},
+            # Day 4 omitted -> Day 5 has pure MTM resumption of sh.600001 (10.0 -> 13.5 = +1.4M)
+            # Day 5 -> executes Day 6: liquidate sh.600001 at 14.0
+            {"date": dates[5], "code": "sh.600001", "weight": 0.00},
+            {"date": dates[5], "code": "sh.600002", "weight": 0.25},
+            {"date": dates[5], "code": "sz.000001", "weight": 0.15},
+        ]
+    )
+
+    bt0 = AShareBacktester(cost_bps_two_side=0.0, initial_capital=1e7)
+    eq_adv, rw_adv, sum_adv = bt0.run(w_hold, daily_adv, uni_df)
+    eq_ctrl, rw_ctrl, _ = bt0.run(w_hold, daily_ctrl, uni_df)
+
+    # 1. Zero phantom PnL across ALL 3 suspended days (Day 2, Day 3, Day 4)
+    for susp_idx in (2, 3, 4):
+        r = eq_adv.filter(pl.col("date") == dates[susp_idx])
+        assert float(r["holdings_value"][0]) == pytest.approx(8_000_000.0, abs=1e-6)
+        assert float(r["cash"][0]) == pytest.approx(2_000_000.0, abs=1e-6)
+        assert float(r["nav"][0]) == pytest.approx(10_000_000.0, abs=1e-6)
+        assert float(r["port_ret"][0]) == pytest.approx(0.0, abs=1e-12)
+
+    # 2. Zero impact on non-suspended holdings' rebalance on Day 2 and Day 4
+    d2 = eq_adv.filter(pl.col("date") == dates[2])
+    assert float(d2["sell_notional"][0]) == pytest.approx(3_000_000.0, abs=1e-6)
+    assert float(d2["buy_notional"][0]) == pytest.approx(3_000_000.0, abs=1e-6)
+    assert int(d2["n_blocked_sells"][0]) == 1
+
+    d4 = eq_adv.filter(pl.col("date") == dates[4])
+    assert float(d4["sell_notional"][0]) == pytest.approx(1_500_000.0, abs=1e-6)
+    assert float(d4["buy_notional"][0]) == pytest.approx(1_500_000.0, abs=1e-6)
+
+    # Exact bit-for-bit parity with control run across the entire curve and realized weights!
+    for col in ("nav", "cash", "holdings_value", "port_ret", "buy_notional", "sell_notional"):
+        np.testing.assert_allclose(eq_adv[col].to_numpy(), eq_ctrl[col].to_numpy(), atol=0.0, rtol=0.0)
+    np.testing.assert_allclose(rw_adv["weight"].to_numpy(), rw_ctrl["weight"].to_numpy(), atol=0.0, rtol=0.0)
+
+    # 3. Exact resumption PnL on Day 5: 400,000 shares jump 10.0 -> 13.5 (+1.4M), NAV = 11.4M, port_ret = +14%
+    d5 = eq_adv.filter(pl.col("date") == dates[5])
+    assert float(d5["buy_notional"][0]) == 0.0
+    assert float(d5["sell_notional"][0]) == 0.0
+    assert float(d5["holdings_value"][0]) == pytest.approx(9_400_000.0, abs=1e-6)
+    assert float(d5["nav"][0]) == pytest.approx(11_400_000.0, abs=1e-6)
+    assert float(d5["port_ret"][0]) == pytest.approx(0.14, abs=1e-12)
+    w1_d5 = float(rw_adv.filter((pl.col("date") == dates[5]) & (pl.col("code") == "sh.600001"))["weight"][0])
+    assert w1_d5 == pytest.approx(5_400_000.0 / 11_400_000.0, rel=1e-12)
+
+    # Day 6 post-resumption liquidation of sh.600001 at 14.0 -> +0.2M more, NAV = 11.6M
+    d6 = eq_adv.filter(pl.col("date") == dates[6])
+    assert float(d6["nav"][0]) == pytest.approx(11_600_000.0, abs=1e-6)
+    assert sum_adv["n_blocked_suspended"] == 1
+    assert sum_adv["n_blocked_sells"] == 1
+
+    # Sub-case B: Immediate liquidation on Day 5 resumption at adj_vwap=12.5 + rotate into B with 30 bps cost
+    w_sell_res = pl.DataFrame(
+        [
+            {"date": dates[0], "code": "sh.600001", "weight": 0.40},  # Day 1 buy 4M A (cost=5,000 -> NAV=9,995,000)
+            {"date": dates[0], "code": "sh.600002", "weight": 0.00},
+            {"date": dates[1], "code": "sh.600001", "weight": 0.00},  # blocked Day 2
+            {"date": dates[1], "code": "sh.600002", "weight": 0.00},
+            {"date": dates[2], "code": "sh.600001", "weight": 0.00},  # blocked Day 3
+            {"date": dates[2], "code": "sh.600002", "weight": 0.00},
+            {"date": dates[3], "code": "sh.600001", "weight": 0.00},  # blocked Day 4 (missing bar)
+            {"date": dates[3], "code": "sh.600002", "weight": 0.00},
+            {"date": dates[4], "code": "sh.600001", "weight": 0.00},  # executes Day 5 at adj_vwap=12.5!
+            {"date": dates[4], "code": "sh.600002", "weight": 0.40},  # rotates 40% into B on Day 5
+        ]
+    )
+    bt30 = AShareBacktester(
+        cost_bps_two_side=30.0,
+        commission_one_side_bps=2.5,
+        stamp_duty_sell_bps=5.0,
+        initial_capital=1e7,
+    )
+    eq_b, rw_b, sum_b = bt30.run(w_sell_res, daily_adv, uni_df)
+    assert sum_b["n_blocked_suspended"] == 3
+    assert sum_b["n_blocked_sells"] == 3
+    # Days 2, 3, 4: strictly zero return & zero trades while sh.600001 is frozen at 10.0
+    for susp_idx in (2, 3, 4):
+        r = eq_b.filter(pl.col("date") == dates[susp_idx])
+        assert float(r["nav"][0]) == pytest.approx(9_995_000.0, abs=1e-6)
+        assert float(r["port_ret"][0]) == pytest.approx(0.0, abs=1e-12)
+        assert float(r["buy_notional"][0]) == 0.0
+        assert float(r["sell_notional"][0]) == 0.0
+    # Day 5: 400,000 shares of sh.600001 sold at 12.5 (= 5M notional, +1M gross gain)
+    # Day 5 nav_ref = cash(5,995,000) + A(400k*12.5=5,000,000) = 10,995,000.0
+    # Target for B = 0.40 * 10,995,000 = 4,398,000 -> buys 4,398,000 CNY of B; sells 5,000,000 CNY of A
+    d5_b = eq_b.filter(pl.col("date") == dates[5])
+    assert float(d5_b["sell_notional"][0]) == pytest.approx(5_000_000.0, rel=1e-9)
+    assert float(d5_b["buy_notional"][0]) == pytest.approx(4_398_000.0, rel=1e-9)
+    expected_d5_cost = compute_detailed_ashare_cost(
+        buy_notional=4_398_000.0,
+        sell_notional=5_000_000.0,
+        commission_bps=2.5,
+        stamp_duty_sell_bps=5.0,
+        slippage_one_side_bps=10.0,
+    )["total_cost"]
+    assert float(d5_b["cost_cny"][0]) == pytest.approx(expected_d5_cost, rel=1e-9)
+    assert float(d5_b["nav"][0]) == pytest.approx(10_995_000.0 - expected_d5_cost, abs=1e-5)
+    assert float(rw_b.filter((pl.col("date") == dates[5]) & (pl.col("code") == "sh.600001"))["weight"][0]) == pytest.approx(0.0, abs=1e-12)
+    assert sum_b["max_nav_conservation_error"] < 1e-6
+    assert sum_b["min_cash"] >= -1e-6
+
+
 def test_ashare_liquidity_cap_and_split_unit_consistency() -> None:
     """Verify 5% liquidity participation cap on buy & sell when adj_factor = 2.5 and across splits."""
     # Raw vwap=8.0, adj_factor=2.5 -> adj_vwap=20.0, raw volume=100,000, amount=800,000 CNY -> 5% cap = 40,000 CNY
