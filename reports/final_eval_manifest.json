@@ -1,12 +1,14 @@
 {
-  "profile": "mvp",
+  "profile": "full",
   "fast_smoke": false,
-  "provisional": true,
-  "git_commit": "ab198bb",
-  "config_hash": "1667cfb0830c",
+  "provisional": false,
+  "git_commit": "2f4ca0a",
+  "config_hash": "f89cfe8de11f",
   "ashare_test_range": "2024-01-02..2025-12-31",
   "crypto_test_range": "2024-12-08..2024-12-10",
-  "n_trials": 1280,
+  "selected_kappa": 0.6,
+  "rebalance_freq_days": 5,
+  "n_trials": 3840,
   "simulated_l2": true,
-  "generated_at_utc": "2026-12-19T02:06:28.564364+00:00"
+  "generated_at_utc": "2026-12-22T19:49:39.484940+00:00"
 }

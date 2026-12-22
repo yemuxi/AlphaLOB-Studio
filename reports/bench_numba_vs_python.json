@@ -1,18 +1,18 @@
 {
-  "speedup": 24.92076232085249,
-  "ticks_per_sec_wan": 3415.41719317339,
-  "numba_cold_ms": 440.7658000000083,
-  "numba_warm_ms_median": 5.855800000063027,
-  "python_ms_median": 145.93100000001868,
+  "speedup": 24.84445284825185,
+  "ticks_per_sec_wan": 3156.715120476695,
+  "numba_cold_ms": 496.28999999549706,
+  "numba_warm_ms_median": 6.335700003546663,
+  "python_ms_median": 157.40699999878416,
   "numba_warm_times_ms": [
-    5.643000000418397,
-    5.924600000071223,
-    5.855800000063027
+    6.2647999948239885,
+    6.335700003546663,
+    6.9751000046380796
   ],
   "python_times_ms": [
-    151.77420000054553,
-    140.66100000036386,
-    145.93100000001868
+    164.2749999955413,
+    157.40699999878416,
+    144.5834999976796
   ],
   "n_events": 200000,
   "n_orders": 1000,
@@ -22,7 +22,7 @@
   "bit_exact_parity": true,
   "simulated": true,
   "disclosure": "simulated, calibrated on Binance trades and bookDepth",
-  "git_commit": "ab198bb",
-  "config_hash": "1667cfb0830c",
+  "git_commit": "2f4ca0a",
+  "config_hash": "f89cfe8de11f",
   "data_range": "2024-12-01 (Binance BTCUSDT train, simulated L2)"
 }

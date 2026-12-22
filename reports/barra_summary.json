@@ -8,30 +8,30 @@
     "value_bp"
   ],
   "n_days": 483,
-  "cum_total_active_ret": -0.050268883800834524,
+  "cum_total_active_ret": 0.1050820208247724,
   "cum_style_contrib": {
-    "size": -0.002594868007741216,
-    "momentum": 0.004817165001459192,
-    "volatility": 0.009141908555498153,
-    "liquidity": 0.001185923270728373,
-    "value_bp": -0.011975976874027574
+    "size": 0.006456765027600617,
+    "momentum": -0.006519804485911437,
+    "volatility": 0.02458165816456316,
+    "liquidity": 0.012301036398430713,
+    "value_bp": -0.014206668802104179
   },
-  "cum_style_total_contrib": 0.0005741519459169283,
-  "cum_industry_contrib": 0.003557551859367302,
-  "cum_specific_alpha": -0.05440058760611881,
-  "cum_identity_error": 5.551115123125783e-17,
-  "max_daily_identity_error": 8.673617379884035e-18,
-  "alpha_share_pct": 108.21920737618544,
-  "alpha_abs_share_pct": 62.048725148650874,
+  "cum_style_total_contrib": 0.022612986302578873,
+  "cum_industry_contrib": 0.01057587487044255,
+  "cum_specific_alpha": 0.07189315965175094,
+  "cum_identity_error": 4.163336342344337e-17,
+  "max_daily_identity_error": 9.107298248878237e-18,
+  "alpha_share_pct": 68.41623247009598,
+  "alpha_abs_share_pct": 49.06211870584323,
   "mean_abs_style_exposure": {
-    "size": 0.11870456384772159,
-    "momentum": 0.31268463355794623,
-    "volatility": 0.17058270506422563,
-    "liquidity": 0.13244999197620116,
-    "value_bp": 0.1442352283259901
+    "size": 0.0918073255799482,
+    "momentum": 0.17345737975085948,
+    "volatility": 0.15217435922984637,
+    "liquidity": 0.14259576142143032,
+    "value_bp": 0.17712395996638244
   },
   "data_range": "2024-01-02..2025-12-31",
-  "git_commit": "ab198bb",
-  "config_hash": "1667cfb0830c",
-  "provisional": true
+  "git_commit": "2f4ca0a",
+  "config_hash": "f89cfe8de11f",
+  "provisional": false
 }

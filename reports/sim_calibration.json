@@ -3,21 +3,21 @@
   "calibrated_alpha": 0.1965407376251807,
   "calibrated_lambda0": 1.49793027148181,
   "calibrated_theta": 2.148972947828736,
-  "config_hash": "1667cfb0830c",
+  "config_hash": "f89cfe8de11f",
   "data_range": "2024-12-01..2024-12-07",
   "depth_bands_empirical": [
     1617.4939515624994,
     3043.6414479414675,
-    4099.50302450397,
-    4991.271659598214,
-    5756.896475198414
+    4099.503024503968,
+    4991.271659598212,
+    5756.896475198413
   ],
   "depth_bands_modeled": [
-    1642.3537169329882,
-    2991.6587486205667,
+    1642.353716932988,
+    2991.6587486205663,
     4100.204398541425,
     5010.949877954263,
-    5759.189094201368
+    5759.189094201367
   ],
   "depth_bands_pct": [
     1.0,
@@ -26,10 +26,10 @@
     4.0,
     5.0
   ],
-  "depth_profile_mae": 19.902935217569485,
-  "depth_profile_mape": 0.0073920551893486616,
+  "depth_profile_mae": 19.902935217570256,
+  "depth_profile_mape": 0.007392055189348825,
   "disclosure": "simulated, calibrated on Binance trades and bookDepth",
-  "git_commit": "ab198bb",
+  "git_commit": "2f4ca0a",
   "impact_coef_ticks_per_unit": 4.593974503250688,
   "impact_mae_ticks": 31.827923389547536,
   "impact_r2": 0.25883796209645393,

@@ -1,180 +1,180 @@
 {
   "bench.polars_vs_pandas.speedup_median": {
-    "value": 2.956065175485173,
+    "value": 2.9318862019268552,
     "source_file": "reports/bench_polars_vs_pandas.json",
-    "git_commit": "ab198bb",
-    "config_hash": "1667cfb0830c",
-    "data_range": "2015-01-05..2023-12-29 (ashare_tiled_x2)",
+    "git_commit": "2f4ca0a",
+    "config_hash": "f89cfe8de11f",
+    "data_range": "2015-01-05..2023-12-29 (ashare_processed)",
     "n_trials": 5,
-    "provisional": true,
+    "provisional": false,
     "simulated": false,
     "notes": "Isolated subprocess median wall-clock speedup (Pandas / Polars).",
     "extra": {
-      "polars_sec_median": 0.7250763000001825,
-      "pandas_sec_median": 2.1433728000001793,
+      "polars_sec_median": 0.8092192999974941,
+      "pandas_sec_median": 2.3725388999955612,
       "n_rows": 2000000,
-      "parity_max_abs_diff": 4.511946372076636e-13
+      "parity_max_abs_diff": 1.769800972439839e-11
     }
   },
   "bench.polars_vs_pandas.peak_rss_reduction_pct": {
-    "value": -36.2978536847514,
+    "value": -32.37614191116052,
     "source_file": "reports/bench_polars_vs_pandas.json",
-    "git_commit": "ab198bb",
-    "config_hash": "1667cfb0830c",
-    "data_range": "2015-01-05..2023-12-29 (ashare_tiled_x2)",
+    "git_commit": "2f4ca0a",
+    "config_hash": "f89cfe8de11f",
+    "data_range": "2015-01-05..2023-12-29 (ashare_processed)",
     "n_trials": 5,
-    "provisional": true,
+    "provisional": false,
     "simulated": false,
     "notes": "True OS peak RSS reduction (%) measured via psutil subprocess polling.",
     "extra": {
-      "polars_peak_rss_mb": 1129.4140625,
-      "pandas_peak_rss_mb": 828.63671875
+      "polars_peak_rss_mb": 1069.81640625,
+      "pandas_peak_rss_mb": 808.1640625
     }
   },
   "factor_pool.oos_mean_rankic": {
-    "value": 0.0434759465114458,
+    "value": 0.07367339142492862,
     "source_file": "reports/factor_pool_summary.json",
-    "git_commit": "ab198bb",
-    "config_hash": "1667cfb0830c",
+    "git_commit": "2f4ca0a",
+    "config_hash": "f89cfe8de11f",
     "data_range": "2024-01-02..2025-12-31",
-    "n_trials": 1280,
-    "provisional": true,
+    "n_trials": 3840,
+    "provisional": false,
     "simulated": false,
     "notes": "Out-of-sample frozen Ridge-weighted RL factor pool mean daily Spearman RankIC.",
     "extra": {
-      "n_factors": 10,
-      "dsr_prob": 0.9956185133092486
+      "n_factors": 12,
+      "dsr_prob": 0.9999999999975393
     }
   },
   "factor_pool.oos_icir": {
-    "value": 0.2713169359525548,
+    "value": 0.5007385634752604,
     "source_file": "reports/factor_pool_summary.json",
-    "git_commit": "ab198bb",
-    "config_hash": "1667cfb0830c",
+    "git_commit": "2f4ca0a",
+    "config_hash": "f89cfe8de11f",
     "data_range": "2024-01-02..2025-12-31",
-    "n_trials": 1280,
-    "provisional": true,
+    "n_trials": 3840,
+    "provisional": false,
     "simulated": false,
     "notes": "Out-of-sample frozen RL factor pool daily RankIC Information Ratio (ICIR)."
   },
   "backtest.cost_bps_two_side": {
     "value": 30.0,
     "source_file": "reports/backtest_summary.json",
-    "git_commit": "ab198bb",
-    "config_hash": "1667cfb0830c",
+    "git_commit": "2f4ca0a",
+    "config_hash": "f89cfe8de11f",
     "data_range": "2024-01-02..2025-12-31",
-    "n_trials": 1280,
-    "provisional": true,
+    "n_trials": 3840,
+    "provisional": false,
     "simulated": false,
     "notes": "Total two-side A-share transaction cost assumption (bps)."
   },
   "backtest.oos_ann_excess": {
-    "value": -0.20015612144827077,
+    "value": 0.03782872185418418,
     "source_file": "reports/backtest_summary.json",
-    "git_commit": "ab198bb",
-    "config_hash": "1667cfb0830c",
+    "git_commit": "2f4ca0a",
+    "config_hash": "f89cfe8de11f",
     "data_range": "2024-01-02..2025-12-31",
-    "n_trials": 1280,
-    "provisional": true,
+    "n_trials": 3840,
+    "provisional": false,
     "simulated": false,
     "notes": "Annualized geometric excess return vs CSI800 proxy net of costs & T+1/limit constraints.",
     "extra": {
-      "ann_return": -0.05691310883378442,
-      "bench_ann_return": 0.17598099249436183,
-      "avg_daily_turnover": 0.25633697148264384
+      "ann_return": 0.22203088893715872,
+      "bench_ann_return": 0.17639610207964118,
+      "avg_daily_turnover": 0.022170372057112395
     }
   },
   "backtest.oos_ir": {
-    "value": -3.7645844235738313,
+    "value": 0.7495334864934557,
     "source_file": "reports/backtest_summary.json",
-    "git_commit": "ab198bb",
-    "config_hash": "1667cfb0830c",
+    "git_commit": "2f4ca0a",
+    "config_hash": "f89cfe8de11f",
     "data_range": "2024-01-02..2025-12-31",
-    "n_trials": 1280,
-    "provisional": true,
+    "n_trials": 3840,
+    "provisional": false,
     "simulated": false,
     "notes": "Annualized Information Ratio of daily excess return on locked test split.",
     "extra": {
-      "tracking_error": 0.058840345130325516
+      "tracking_error": 0.05129314965470834
     }
   },
   "backtest.oos_max_dd": {
-    "value": 0.1977567571499973,
+    "value": 0.11546483162193877,
     "source_file": "reports/backtest_summary.json",
-    "git_commit": "ab198bb",
-    "config_hash": "1667cfb0830c",
+    "git_commit": "2f4ca0a",
+    "config_hash": "f89cfe8de11f",
     "data_range": "2024-01-02..2025-12-31",
-    "n_trials": 1280,
-    "provisional": true,
+    "n_trials": 3840,
+    "provisional": false,
     "simulated": false,
     "notes": "Non-negative maximum peak-to-trough portfolio drawdown on locked test split.",
     "extra": {
-      "excess_max_dd": 0.34971660963668005
+      "excess_max_dd": 0.0909065376627437
     }
   },
   "bench.numba_vs_python.speedup": {
-    "value": 24.92076232085249,
+    "value": 24.84445284825185,
     "source_file": "reports/bench_numba_vs_python.json",
-    "git_commit": "ab198bb",
-    "config_hash": "1667cfb0830c",
+    "git_commit": "2f4ca0a",
+    "config_hash": "f89cfe8de11f",
     "data_range": "2024-12-01 (Binance BTCUSDT train, simulated L2)",
     "n_trials": 3,
-    "provisional": true,
+    "provisional": false,
     "simulated": true,
     "notes": "Warm post-JIT Numba speedup vs bit-exact Python reference (simulated, calibrated on Binance trades and bookDepth).",
     "extra": {
-      "numba_cold_ms": 440.7658000000083,
-      "numba_warm_ms_median": 5.855800000063027,
-      "python_ms_median": 145.93100000001868,
+      "numba_cold_ms": 496.28999999549706,
+      "numba_warm_ms_median": 6.335700003546663,
+      "python_ms_median": 157.40699999878416,
       "bit_exact_parity": true,
       "n_events": 200000
     }
   },
   "bench.numba_vs_python.ticks_per_sec_wan": {
-    "value": 3415.41719317339,
+    "value": 3156.715120476695,
     "source_file": "reports/bench_numba_vs_python.json",
-    "git_commit": "ab198bb",
-    "config_hash": "1667cfb0830c",
+    "git_commit": "2f4ca0a",
+    "config_hash": "f89cfe8de11f",
     "data_range": "2024-12-01 (Binance BTCUSDT train, simulated L2)",
     "n_trials": 3,
-    "provisional": true,
+    "provisional": false,
     "simulated": true,
     "notes": "Warm post-JIT throughput in 10k events/sec (simulated, calibrated on Binance trades and bookDepth)."
   },
   "execution.is_reduction_bps_vs_twap": {
-    "value": 0.9010140191193879,
+    "value": 0.4427322916981407,
     "source_file": "reports/execution_summary.json",
-    "git_commit": "ab198bb",
-    "config_hash": "1667cfb0830c",
+    "git_commit": "2f4ca0a",
+    "config_hash": "f89cfe8de11f",
     "data_range": "2024-12-08..2024-12-10 (Binance BTCUSDT test, simulated L2)",
-    "n_trials": 24,
-    "provisional": true,
+    "n_trials": 72,
+    "provisional": false,
     "simulated": true,
     "notes": "Paired episode IS reduction (TWAP - RL PPO, bps; simulated, calibrated on Binance trades and bookDepth).",
     "extra": {
-      "ci95_low": 0.5028972779104582,
-      "ci95_high": 1.267619957438509,
-      "mean_rl_fill_ratio": 0.8444238962843276,
-      "mean_twap_fill_ratio": 0.8075075299546012,
-      "n_episodes": 24
+      "ci95_low": 0.36872689798023356,
+      "ci95_high": 0.5170975062954417,
+      "mean_rl_fill_ratio": 0.8703259861060892,
+      "mean_twap_fill_ratio": 0.864757758349959,
+      "n_episodes": 72
     }
   },
   "execution.is_reduction_bps_vs_vwap": {
-    "value": 0.9062577213691455,
+    "value": 0.44205665373371233,
     "source_file": "reports/execution_summary.json",
-    "git_commit": "ab198bb",
-    "config_hash": "1667cfb0830c",
+    "git_commit": "2f4ca0a",
+    "config_hash": "f89cfe8de11f",
     "data_range": "2024-12-08..2024-12-10 (Binance BTCUSDT test, simulated L2)",
-    "n_trials": 24,
-    "provisional": true,
+    "n_trials": 72,
+    "provisional": false,
     "simulated": true,
     "notes": "Paired episode IS reduction (VWAP - RL PPO, bps; simulated, calibrated on Binance trades and bookDepth).",
     "extra": {
-      "ci95_low": 0.5031765732534549,
-      "ci95_high": 1.273001418755759,
-      "mean_rl_fill_ratio": 0.8444238962843276,
-      "mean_vwap_fill_ratio": 0.806971800421952,
-      "n_episodes": 24
+      "ci95_low": 0.3679963245879827,
+      "ci95_high": 0.5157114765273747,
+      "mean_rl_fill_ratio": 0.8703259861060892,
+      "mean_vwap_fill_ratio": 0.8652158929063062,
+      "n_episodes": 72
     }
   }
 }

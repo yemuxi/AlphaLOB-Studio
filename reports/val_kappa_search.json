@@ -1,0 +1,73 @@
+{
+  "selected_kappa": 0.6,
+  "rebalance_freq_days": 5,
+  "val_range": "2023-01-03..2023-12-29",
+  "selection_criterion": "max_val_net_ir",
+  "candidates": [
+    {
+      "kappa": 0.003,
+      "val_ann_excess": -0.026244035815170985,
+      "val_ir": -0.5553227041783869,
+      "val_sharpe": -0.867188288339732,
+      "val_max_dd": 0.2048821998080258,
+      "val_avg_daily_turnover": 0.059891971318855895,
+      "val_total_cost_drag": 0.04306271309723757
+    },
+    {
+      "kappa": 0.02,
+      "val_ann_excess": -0.026267798523366692,
+      "val_ir": -0.5558492465106979,
+      "val_sharpe": -0.8673928630422443,
+      "val_max_dd": 0.2049024748377275,
+      "val_avg_daily_turnover": 0.059891514963861844,
+      "val_total_cost_drag": 0.043062383048619965
+    },
+    {
+      "kappa": 0.05,
+      "val_ann_excess": -0.026252447984052463,
+      "val_ir": -0.5555237769626509,
+      "val_sharpe": -0.8672622164878464,
+      "val_max_dd": 0.2048793435009073,
+      "val_avg_daily_turnover": 0.05989216282557467,
+      "val_total_cost_drag": 0.043062851467316254
+    },
+    {
+      "kappa": 0.15,
+      "val_ann_excess": -0.01653402697978612,
+      "val_ir": -0.3368923945387758,
+      "val_sharpe": -0.7842853388052317,
+      "val_max_dd": 0.2031735808967685,
+      "val_avg_daily_turnover": 0.058122060167747354,
+      "val_total_cost_drag": 0.04178269773239863
+    },
+    {
+      "kappa": 0.3,
+      "val_ann_excess": 0.006168954235380442,
+      "val_ir": 0.1650486412457545,
+      "val_sharpe": -0.6168939386426284,
+      "val_max_dd": 0.18445363980929785,
+      "val_avg_daily_turnover": 0.0420385988807745,
+      "val_total_cost_drag": 0.030151796067804243
+    },
+    {
+      "kappa": 0.6,
+      "val_ann_excess": 0.04243154105518432,
+      "val_ir": 1.051220602716235,
+      "val_sharpe": -0.3387880512455856,
+      "val_max_dd": 0.15961404770138488,
+      "val_avg_daily_turnover": 0.025039041972231987,
+      "val_total_cost_drag": 0.017857381981022123
+    },
+    {
+      "kappa": 1.0,
+      "val_ann_excess": 0.029560932140675344,
+      "val_ir": 0.781462895103066,
+      "val_sharpe": -0.4272780109222189,
+      "val_max_dd": 0.17846349624298385,
+      "val_avg_daily_turnover": 0.01434952201738301,
+      "val_total_cost_drag": 0.010131016909205703
+    }
+  ],
+  "git_commit": "2f4ca0a",
+  "config_hash": "f89cfe8de11f"
+}
