@@ -568,36 +568,20 @@ def test_w2_portfolio_turnover_penalty_monotonicity() -> None:
 
 
 def test_w2_optimize_portfolio_series_schema_and_causal_perturbation() -> None:
-    """Verify PORTFOLIO_WEIGHT_SCHEMA compliance and strict causal isolation on future mutations."""
-    cfg = _load_yaml_file("portfolio")
+    """Verify PORTFOLIO_WEIGHT_SCHEMA compliance and strict causal isolation for weekly & daily freq."""
+    import copy
+
+    base_cfg = _load_yaml_file("portfolio")
+    cfg_freq = int(base_cfg.get("backtest", {}).get("rebalance_freq_days", 1))
+    assert cfg_freq == 5, f"Expected configs/portfolio.yaml rebalance_freq_days=5, got {cfg_freq}"
+
     daily_df, universe_df, pred_df, rebal_dates = _build_synthetic_ashare_panel(
         n_stocks=50, n_days=45, seed=777
     )
-
-    weights_orig = optimize_portfolio_series(
-        pred_df=pred_df,
-        daily_df=daily_df,
-        universe_df=universe_df,
-        cfg=cfg,
-    )
-    validate_polars_schema(weights_orig, PORTFOLIO_WEIGHT_SCHEMA)
-    assert weights_orig.height == pred_df.height
-
-    # Verify daily simplex & non-negativity across all rebalance dates
-    per_day = weights_orig.group_by("date").agg(
-        pl.col("weight").sum().alias("w_sum"),
-        pl.col("weight").min().alias("w_min"),
-        pl.col("bench_weight").sum().alias("b_sum"),
-        pl.col("weight").is_finite().all().alias("all_fin"),
-    )
-    for row in per_day.iter_rows(named=True):
-        assert row["all_fin"] is True
-        assert abs(row["w_sum"] - 1.0) <= 1e-6
-        assert abs(row["b_sum"] - 1.0) <= 1e-6
-        assert row["w_min"] >= -1e-9
+    sorted_pred_dates = sorted(rebal_dates)
+    cutoff_t = sorted_pred_dates[9]
 
     # Adversarial multi-table perturbation strictly AFTER cutoff_date t
-    cutoff_t = rebal_dates[9]
     pert_daily = daily_df.with_columns(
         pl.when(pl.col("date") > cutoff_t)
         .then(pl.col("adj_close") * 4.2)
@@ -633,21 +617,58 @@ def test_w2_optimize_portfolio_series_schema_and_causal_perturbation() -> None:
         .alias("bench_weight")
     )
 
-    weights_pert = optimize_portfolio_series(
-        pred_df=pert_pred,
-        daily_df=pert_daily,
-        universe_df=pert_univ,
-        cfg=cfg,
-    )
-    validate_polars_schema(weights_pert, PORTFOLIO_WEIGHT_SCHEMA)
+    for freq in (cfg_freq, 1):
+        cfg = copy.deepcopy(base_cfg)
+        cfg.setdefault("backtest", {})["rebalance_freq_days"] = freq
+        expected_rebal_dates = sorted_pred_dates[::freq]
+        expected_height = pred_df.filter(pl.col("date").is_in(expected_rebal_dates)).height
 
-    orig_le = weights_orig.filter(pl.col("date") <= cutoff_t).sort(["date", "code"])
-    pert_le = weights_pert.filter(pl.col("date") <= cutoff_t).sort(["date", "code"])
-    assert orig_le.height == pert_le.height
-    assert np.allclose(orig_le["weight"].to_numpy(), pert_le["weight"].to_numpy(), atol=1e-12)
-    assert np.allclose(
-        orig_le["bench_weight"].to_numpy(), pert_le["bench_weight"].to_numpy(), atol=1e-12
-    )
+        weights_orig = optimize_portfolio_series(
+            pred_df=pred_df,
+            daily_df=daily_df,
+            universe_df=universe_df,
+            cfg=cfg,
+        )
+        validate_polars_schema(weights_orig, PORTFOLIO_WEIGHT_SCHEMA)
+        assert sorted(weights_orig["date"].unique().to_list()) == expected_rebal_dates
+        assert weights_orig.height == expected_height
+        if freq == 1:
+            assert weights_orig.height == pred_df.height
+
+        # Verify simplex & non-negativity across all rebalance dates
+        per_day = weights_orig.group_by("date").agg(
+            pl.col("weight").sum().alias("w_sum"),
+            pl.col("weight").min().alias("w_min"),
+            pl.col("bench_weight").sum().alias("b_sum"),
+            pl.col("weight").is_finite().all().alias("all_fin"),
+        )
+        assert per_day.height == len(expected_rebal_dates)
+        for row in per_day.iter_rows(named=True):
+            assert row["all_fin"] is True
+            assert abs(row["w_sum"] - 1.0) <= 1e-6
+            assert abs(row["b_sum"] - 1.0) <= 1e-6
+            assert row["w_min"] >= -1e-9
+
+        weights_pert = optimize_portfolio_series(
+            pred_df=pert_pred,
+            daily_df=pert_daily,
+            universe_df=pert_univ,
+            cfg=cfg,
+        )
+        validate_polars_schema(weights_pert, PORTFOLIO_WEIGHT_SCHEMA)
+        assert sorted(weights_pert["date"].unique().to_list()) == expected_rebal_dates
+
+        orig_le = weights_orig.filter(pl.col("date") <= cutoff_t).sort(["date", "code"])
+        pert_le = weights_pert.filter(pl.col("date") <= cutoff_t).sort(["date", "code"])
+        expected_le_dates = [d for d in expected_rebal_dates if d <= cutoff_t]
+        assert len(expected_le_dates) >= 2
+        assert sorted(orig_le["date"].unique().to_list()) == expected_le_dates
+        assert orig_le.height == pert_le.height > 0
+        # Bit-for-bit causal perturbation invariance
+        assert np.array_equal(orig_le["weight"].to_numpy(), pert_le["weight"].to_numpy())
+        assert np.array_equal(
+            orig_le["bench_weight"].to_numpy(), pert_le["bench_weight"].to_numpy()
+        )
 
 
 def test_w2_cost_reconciliation() -> None:
