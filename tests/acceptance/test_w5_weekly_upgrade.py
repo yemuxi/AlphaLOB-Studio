@@ -43,6 +43,7 @@ from alphalob.schema import (
     validate_polars_schema,
 )
 import scripts.final_eval as final_eval_mod
+import scripts.run_pipeline as run_pipeline_mod
 from scripts.run_pipeline import run_pipeline
 
 
@@ -599,13 +600,44 @@ def test_w5_backtest_end_date_types_and_sparse_benchmark_fallback() -> None:
 def _assert_models_bundle_bit_exact(bundle_a: dict[str, Any], bundle_b: dict[str, Any], label: str) -> None:
     """Assert two deserialized models_bundle dicts are 100% bit-for-bit identical.
 
-    Compares every non-PyTorch entry by exact pickle bytes, and compares `base_rl_gru`
-    both on all non-module attributes (exact pickle bytes) and every parameter/buffer
-    tensor (exact raw IEEE-754 bytes), avoiding PyTorch's C++ storage pointer ID in pickle.
+    Compares every non-PyTorch entry by exact pickle bytes (with explicit booster,
+    hyperparameter, validation-IC, and raw IEEE-754 prediction checks for
+    `base_rl_lgbm` under `n_jobs=1`), and compares `base_rl_gru` both on all
+    non-module attributes (exact pickle bytes) and every parameter/buffer tensor
+    (exact raw IEEE-754 bytes), avoiding PyTorch's C++ storage pointer ID in pickle.
     """
     assert set(bundle_a.keys()) == set(bundle_b.keys()), f"Key mismatch ({label})"
     for k in sorted(bundle_a.keys()):
-        if k != "base_rl_gru":
+        if k == "base_rl_lgbm":
+            la, lb = bundle_a[k], bundle_b[k]
+            assert la.n_jobs == lb.n_jobs == 1, (
+                f"Expected single-threaded LightGBM (n_jobs=1) for bit-exact determinism ({label})"
+            )
+            assert la.best_params_ == lb.best_params_, (
+                f"base_rl_lgbm.best_params_ differed ({label})"
+            )
+            assert (
+                (math.isnan(la.best_val_ic_) and math.isnan(lb.best_val_ic_))
+                or la.best_val_ic_ == lb.best_val_ic_
+            ), f"base_rl_lgbm.best_val_ic_ differed ({label})"
+            assert pickle.dumps(la.grid_results_) == pickle.dumps(lb.grid_results_), (
+                f"base_rl_lgbm.grid_results_ differed ({label})"
+            )
+            assert (la.model_ is None) == (lb.model_ is None)
+            if la.model_ is not None and lb.model_ is not None:
+                assert la.model_.booster_.model_to_string() == lb.model_.booster_.model_to_string(), (
+                    f"base_rl_lgbm booster model_to_string() differed ({label})"
+                )
+                probe_x = np.random.default_rng(12345).normal(size=(32, la.n_features_in_))
+                pred_a = la.predict(probe_x)
+                pred_b = lb.predict(probe_x)
+                assert pred_a.tobytes() == pred_b.tobytes(), (
+                    f"base_rl_lgbm predictions raw IEEE-754 bytes differed ({label})"
+                )
+            assert pickle.dumps(la) == pickle.dumps(lb), (
+                f"models_bundle[{k!r}] raw pickle bytes differed ({label})"
+            )
+        elif k != "base_rl_gru":
             assert pickle.dumps(bundle_a[k]) == pickle.dumps(bundle_b[k]), (
                 f"models_bundle[{k!r}] raw pickle bytes differed ({label})"
             )
@@ -632,8 +664,22 @@ def _assert_models_bundle_bit_exact(bundle_a: dict[str, Any], bundle_b: dict[str
 
 def test_w5_val_only_kappa_search_strict_zero_test_leakage_bit_exact(
     tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     """Corrupting ALL test rows (>= 2024-01-01) by +-1e9 OR deleting them must leave pipeline artifacts bit-identical."""
+    # Force single-threaded LightGBM (`n_jobs=1`) in this bit-exact test so multi-core
+    # OpenMP L2 validation metric reductions on Linux x64 are strictly associative/deterministic.
+    orig_load_yaml = run_pipeline_mod.load_yaml
+
+    def _single_thread_models_load_yaml(name: str) -> dict[str, Any]:
+        cfg = orig_load_yaml(name)
+        if name in ("models", "models.yaml"):
+            cfg = copy.deepcopy(cfg)
+            cfg.setdefault("lightgbm", {})["n_jobs"] = 1
+        return cfg
+
+    monkeypatch.setattr(run_pipeline_mod, "load_yaml", _single_thread_models_load_yaml)
+
     data_cfg = load_yaml("data")
     test_start = dt.date.fromisoformat(str(data_cfg["splits"]["test_start"]))
     val_start = dt.date.fromisoformat(str(data_cfg["splits"]["val_start"]))
