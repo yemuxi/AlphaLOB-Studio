@@ -1,4 +1,4 @@
-"""CVXPY convex enhanced-index portfolio optimizer for A-share daily rebalancing."""
+"""CVXPY convex enhanced-index portfolio optimizer for A-share rebalancing."""
 
 from __future__ import annotations
 
@@ -585,10 +585,11 @@ def optimize_portfolio_series(
     universe_df: pl.DataFrame,
     cfg: Mapping[str, Any] | None = None,
 ) -> pl.DataFrame:
-    """Run strictly causal day-by-day enhanced-index optimization over prediction dates.
+    """Run strictly causal enhanced-index optimization over prediction dates.
 
-    On each rebalance date ``d`` present in ``pred_df``, covariance and style exposures are
-    estimated strictly from ``daily_df`` rows with ``date <= d`` (zero look-ahead).
+    On each rebalance date ``d`` selected from ``pred_df`` (every ``rebalance_freq_days``
+    trading date, default ``1``), covariance and style exposures are estimated strictly
+    from ``daily_df`` rows with ``date <= d`` (zero look-ahead).
 
     Returns:
         Polars DataFrame strictly matching :data:`alphalob.schema.PORTFOLIO_WEIGHT_SCHEMA`.
@@ -603,10 +604,15 @@ def optimize_portfolio_series(
     cfg_map = cfg if isinstance(cfg, Mapping) else {}
     port_cfg = cfg_map.get("portfolio", cfg_map) if isinstance(cfg_map, Mapping) else {}
     bt_cfg = cfg_map.get("backtest", cfg_map) if isinstance(cfg_map, Mapping) else {}
+    if not isinstance(port_cfg, Mapping):
+        port_cfg = {}
+    if not isinstance(bt_cfg, Mapping):
+        bt_cfg = {}
 
     cov_lookback = int(port_cfg.get("cov_lookback_days", 120))
     enforce_susp = bool(bt_cfg.get("enforce_suspension", True))
     enforce_limit = bool(bt_cfg.get("enforce_limit_up_down", True))
+    rebalance_freq_days = max(1, int(bt_cfg.get("rebalance_freq_days", 1)))
 
     optimizer = EnhancedIndexOptimizer.from_config(cfg_map)
 
@@ -663,6 +669,8 @@ def optimize_portfolio_series(
 
     panel = panel.sort(["date", "code"])
     rebal_dates = sorted(panel["date"].unique().to_list())
+    if rebalance_freq_days > 1:
+        rebal_dates = rebal_dates[::rebalance_freq_days]
 
     prev_weights_map: dict[str, float] = {}
     out_dates: list[Any] = []

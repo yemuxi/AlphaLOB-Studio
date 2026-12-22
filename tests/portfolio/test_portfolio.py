@@ -391,6 +391,7 @@ def test_optimize_portfolio_series_schema_and_causality(
     cfg_path = Path("configs/portfolio.yaml")
     with cfg_path.open("r", encoding="utf-8") as f:
         cfg = yaml.safe_load(f)
+    cfg["backtest"]["rebalance_freq_days"] = 1
 
     dates = sorted(sample_ashare_daily["date"].unique().to_list())
     # Includes suspension days (d_idx 40, 41 for sh.600005)
@@ -467,3 +468,104 @@ def test_optimize_portfolio_series_schema_and_causality(
         .to_numpy()
     )
     assert np.allclose(before_orig, before_pert, atol=1e-12)
+
+
+def test_optimize_portfolio_series_weekly_rebalance_and_causality(
+    sample_ashare_daily: pl.DataFrame,
+    sample_ashare_universe: pl.DataFrame,
+) -> None:
+    """Verify rebalance_freq_days=5 slices rebalance dates, matches schema, and is strictly causal."""
+    cfg_path = Path("configs/portfolio.yaml")
+    with cfg_path.open("r", encoding="utf-8") as f:
+        cfg = yaml.safe_load(f)
+    cfg["backtest"]["rebalance_freq_days"] = 5
+
+    dates = sorted(sample_ashare_daily["date"].unique().to_list())
+    # 23 trading days -> pred_dates[::5] has 5 rebalance dates (indices 0, 5, 10, 15, 20)
+    pred_dates = dates[30:53]
+    expected_rebal_dates = pred_dates[::5]
+
+    rng = np.random.default_rng(123)
+    base_slice = sample_ashare_daily.filter(pl.col("date").is_in(pred_dates)).select(
+        ["date", "code"]
+    )
+    n_rows = base_slice.height
+    pred_df = base_slice.with_columns(
+        pl.lit("lgbm").alias("model"),
+        pl.lit("val").alias("split"),
+        pl.Series("pred", rng.normal(0.0, 0.015, size=n_rows)),
+        pl.Series("label", rng.normal(0.0, 0.02, size=n_rows)),
+    )
+    pred_df = cast_polars_schema(pred_df, PREDICTION_SCHEMA)
+
+    weights_weekly = optimize_portfolio_series(
+        pred_df=pred_df,
+        daily_df=sample_ashare_daily,
+        universe_df=sample_ashare_universe,
+        cfg=cfg,
+    )
+
+    validate_polars_schema(weights_weekly, PORTFOLIO_WEIGHT_SCHEMA)
+    actual_dates = sorted(weights_weekly["date"].unique().to_list())
+    assert len(actual_dates) == len(expected_rebal_dates)
+    assert actual_dates == expected_rebal_dates
+
+    per_day = weights_weekly.group_by("date").agg(
+        pl.col("weight").sum().alias("w_sum"),
+        pl.col("weight").min().alias("w_min"),
+        pl.col("bench_weight").sum().alias("b_sum"),
+    )
+    for row in per_day.iter_rows(named=True):
+        assert row["w_sum"] == pytest.approx(1.0, abs=1e-7)
+        assert row["b_sum"] == pytest.approx(1.0, abs=1e-7)
+        assert row["w_min"] >= -1e-10
+
+    # Strict causal perturbation invariance: mutate both daily_df and pred_df strictly AFTER cutoff t
+    cutoff_date = pred_dates[11]  # keeps 3 rebalance dates <= t and 2 rebalance dates > t
+    perturbed_daily = sample_ashare_daily.with_columns(
+        pl.when(pl.col("date") > cutoff_date)
+        .then(pl.col("adj_close") * 3.5)
+        .otherwise(pl.col("adj_close"))
+        .alias("adj_close"),
+        pl.when(pl.col("date") > cutoff_date)
+        .then(pl.col("float_mktcap") * 0.25)
+        .otherwise(pl.col("float_mktcap"))
+        .alias("float_mktcap"),
+        pl.when(pl.col("date") > cutoff_date)
+        .then(pl.col("turn") * 4.0)
+        .otherwise(pl.col("turn"))
+        .alias("turn"),
+    )
+    perturbed_pred = pred_df.with_columns(
+        pl.when(pl.col("date") > cutoff_date)
+        .then(-pl.col("pred") * 8.0)
+        .otherwise(pl.col("pred"))
+        .alias("pred")
+    )
+
+    weights_perturbed = optimize_portfolio_series(
+        pred_df=perturbed_pred,
+        daily_df=perturbed_daily,
+        universe_df=sample_ashare_universe,
+        cfg=cfg,
+    )
+    validate_polars_schema(weights_perturbed, PORTFOLIO_WEIGHT_SCHEMA)
+
+    orig_le = weights_weekly.filter(pl.col("date") <= cutoff_date).sort(["date", "code"])
+    pert_le = weights_perturbed.filter(pl.col("date") <= cutoff_date).sort(["date", "code"])
+    assert orig_le.height == pert_le.height
+    assert orig_le.height > 0
+    assert np.array_equal(orig_le["weight"].to_numpy(), pert_le["weight"].to_numpy())
+    assert np.array_equal(
+        orig_le["bench_weight"].to_numpy(), pert_le["bench_weight"].to_numpy()
+    )
+
+    # Backward compatibility: default cfg=None uses rebalance_freq_days=1
+    weights_default = optimize_portfolio_series(
+        pred_df=pred_df.filter(pl.col("date").is_in(pred_dates[:6])),
+        daily_df=sample_ashare_daily,
+        universe_df=sample_ashare_universe,
+        cfg=None,
+    )
+    validate_polars_schema(weights_default, PORTFOLIO_WEIGHT_SCHEMA)
+    assert sorted(weights_default["date"].unique().to_list()) == pred_dates[:6]

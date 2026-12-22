@@ -13,6 +13,7 @@ from __future__ import annotations
 import argparse
 import copy
 import datetime as dt
+import inspect
 import json
 import pickle
 import sys
@@ -27,6 +28,8 @@ PROJECT_ROOT = Path(__file__).resolve().parent.parent
 if str(PROJECT_ROOT) not in sys.path:
     sys.path.insert(0, str(PROJECT_ROOT))
 
+from alphalob.analytics.perf import compute_performance_metrics
+from alphalob.backtest.ashare_bt import AShareBacktester
 from alphalob.config import compute_config_hash, get_git_commit, load_yaml
 from alphalob.data.ashare import (
     cross_check_with_akshare,
@@ -58,6 +61,7 @@ from alphalob.models.gbm import LightGBMAlphaModel
 from alphalob.models.gru import GRUAlphaModel
 from alphalob.models.ridge import RidgeAlphaModel
 from alphalob.models.splits import fixed_date_split
+from alphalob.portfolio.optimizer import optimize_portfolio_series
 from alphalob.schema import (
     ASHARE_DAILY_SCHEMA,
     ASHARE_UNIVERSE_SCHEMA,
@@ -360,7 +364,17 @@ def run_pipeline(
     data_cfg = load_yaml("data")
     factors_cfg = load_yaml("factors")
     models_cfg = load_yaml("models")
+    portfolio_cfg = load_yaml("portfolio")
     exec_cfg = load_yaml("exec")
+
+    rebal_freq = int(portfolio_cfg.get("backtest", {}).get("rebalance_freq_days", 1))
+    default_kappa = float(
+        portfolio_cfg.get("portfolio", {}).get("turnover_penalty_kappa", 0.01)
+    )
+    raw_kappa_grid = portfolio_cfg.get("portfolio", {}).get("kappa_grid", [default_kappa])
+    kappa_grid = [float(k) for k in raw_kappa_grid] if raw_kappa_grid else [default_kappa]
+    if fast_smoke:
+        kappa_grid = [0.01, 0.15]
 
     base_data = Path(data_dir) if data_dir is not None else (PROJECT_ROOT / "data")
     ashare_raw_dir = base_data / "raw" / "ashare"
@@ -647,6 +661,79 @@ def run_pipeline(
         label_col="label",
     )
 
+    # ------------------------------------------------------------------
+    # Stage 4b: Validation-Only `kappa` Grid Search on `tv_fold.val_dates`
+    # ------------------------------------------------------------------
+    val_ens_raw = ensemble.predict(
+        {"ridge": val_ridge_all_df, "lgbm": val_lgbm_df, "gru": val_gru_df},
+        pred_col="pred",
+    )
+    val_ens_df = _join_label_and_pack(val_ens_raw, va_df, "ensemble_all", "val", "label")
+
+    val_end_date = max(tv_fold.val_dates) if tv_fold.val_dates else val_end
+    val_eval_range = (
+        f"{min(tv_fold.val_dates).isoformat()}..{val_end_date.isoformat()}"
+        if tv_fold.val_dates
+        else f"{val_start.isoformat()}..{val_end.isoformat()}"
+    )
+    tv_univ_opt = tv_univ if tv_univ is not None else pl.DataFrame()
+    bt_accepts_end_date = "end_date" in inspect.signature(AShareBacktester.run).parameters
+
+    kappa_candidates: list[dict[str, Any]] = []
+    for cand_kappa in kappa_grid:
+        cand_cfg = copy.deepcopy(portfolio_cfg)
+        cand_cfg.setdefault("portfolio", {})["turnover_penalty_kappa"] = float(cand_kappa)
+        val_w_df = optimize_portfolio_series(
+            pred_df=val_ens_df,
+            daily_df=tv_daily,
+            universe_df=tv_univ_opt,
+            cfg=cand_cfg,
+        )
+        val_bt = AShareBacktester.from_config(cand_cfg)
+        bt_run_kwargs: dict[str, Any] = {"universe_df": tv_univ}
+        if bt_accepts_end_date:
+            bt_run_kwargs["end_date"] = val_end_date
+        eq_df, _, _ = val_bt.run(val_w_df, tv_daily, **bt_run_kwargs)
+        val_perf = compute_performance_metrics(eq_df)
+        kappa_candidates.append(
+            {
+                "kappa": float(cand_kappa),
+                "val_ann_excess": float(val_perf["oos_ann_excess"]),
+                "val_ir": float(val_perf["oos_ir"]),
+                "val_sharpe": float(val_perf["sharpe"]),
+                "val_max_dd": float(val_perf["oos_max_dd"]),
+                "val_avg_daily_turnover": float(val_perf["avg_daily_turnover"]),
+                "val_total_cost_drag": float(val_perf["total_cost_drag"]),
+            }
+        )
+
+    def _safe_val_score(v: float) -> float:
+        return float(v) if np.isfinite(v) else -1e9
+
+    best_cand = max(
+        kappa_candidates,
+        key=lambda c: (
+            _safe_val_score(c["val_ir"]),
+            _safe_val_score(c["val_ann_excess"]),
+            float(c["kappa"]),
+        ),
+    )
+    best_kappa = float(best_cand["kappa"])
+
+    val_kappa_report: dict[str, Any] = {
+        "selected_kappa": best_kappa,
+        "rebalance_freq_days": int(rebal_freq),
+        "val_range": val_eval_range,
+        "selection_criterion": "max_val_net_ir",
+        "candidates": kappa_candidates,
+        "git_commit": get_git_commit(),
+        "config_hash": compute_config_hash(),
+    }
+    (rep_dir / "val_kappa_search.json").write_text(
+        json.dumps(val_kappa_report, indent=2, ensure_ascii=False),
+        encoding="utf-8",
+    )
+
     models_bundle = {
         "base_ridge": base_ridge,
         "all_ridge": all_ridge,
@@ -659,6 +746,8 @@ def run_pipeline(
         "rl_cols": rl_cols,
         "all_feature_cols": all_feature_cols,
         "val_ablation_records": val_ablation_df.to_dicts(),
+        "selected_kappa": float(best_kappa),
+        "rebalance_freq_days": int(rebal_freq),
         "seed": int(seed),
         "profile": profile,
     }
@@ -773,6 +862,8 @@ def run_pipeline(
         "n_trials": int(pool_cpu.n_trials),
         "pool_size": len(pool_cpu),
         "ensemble_weights": dict(ensemble.weights_),
+        "selected_kappa": float(best_kappa),
+        "rebalance_freq_days": int(rebal_freq),
         "seed": int(seed),
         "generated_at_utc": dt.datetime.now(dt.timezone.utc).isoformat(),
     }

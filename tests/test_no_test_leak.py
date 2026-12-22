@@ -467,3 +467,104 @@ def test_render_resume_rss_sign_and_cne_disclosure(tmp_path: Path) -> None:
     assert "自建类 CNE 风格归因" in md_neg
 
 
+def test_val_only_kappa_search_and_frozen_final_eval_smoke(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """Smoke test: run_pipeline tunes kappa strictly on val, freezes it, and final_eval consumes it."""
+    import datetime as dt
+    import pickle
+
+    from alphalob.config import load_yaml
+    import scripts.final_eval as final_eval_mod
+    from scripts.run_pipeline import run_pipeline
+
+    data_cfg = load_yaml("data")
+    portfolio_cfg = load_yaml("portfolio")
+    expected_rebal_freq = int(portfolio_cfg.get("backtest", {}).get("rebalance_freq_days", 1))
+    val_start = dt.date.fromisoformat(str(data_cfg["splits"]["val_start"]))
+    val_end = dt.date.fromisoformat(str(data_cfg["splits"]["val_end"]))
+    test_start = dt.date.fromisoformat(str(data_cfg["splits"]["test_start"]))
+
+    data_dir = tmp_path / "data"
+    art_dir = tmp_path / "artifacts"
+    rep_dir = tmp_path / "reports"
+
+    pipe_manifest = run_pipeline(
+        profile="mvp",
+        fast_smoke=True,
+        seed=42,
+        data_dir=data_dir,
+        artifacts_dir=art_dir,
+        reports_dir=rep_dir,
+        skip_akshare=True,
+        force_cpu=True,
+    )
+
+    kappa_path = rep_dir / "val_kappa_search.json"
+    assert kappa_path.exists(), "run_pipeline must write reports/val_kappa_search.json"
+    kappa_report = json.loads(kappa_path.read_text(encoding="utf-8"))
+
+    assert kappa_report["selection_criterion"] == "max_val_net_ir"
+    assert kappa_report["rebalance_freq_days"] == expected_rebal_freq
+    candidates = kappa_report["candidates"]
+    assert [float(c["kappa"]) for c in candidates] == [0.01, 0.15]
+    for cand in candidates:
+        for field in (
+            "kappa",
+            "val_ann_excess",
+            "val_ir",
+            "val_sharpe",
+            "val_max_dd",
+            "val_avg_daily_turnover",
+            "val_total_cost_drag",
+        ):
+            assert field in cand
+
+    # Strictly validation-only date range (zero test-period dates)
+    vr_start_str, vr_end_str = str(kappa_report["val_range"]).split("..")
+    vr_start = dt.date.fromisoformat(vr_start_str)
+    vr_end = dt.date.fromisoformat(vr_end_str)
+    assert val_start <= vr_start <= vr_end <= val_end < test_start
+
+    selected_kappa = float(kappa_report["selected_kappa"])
+    assert selected_kappa in (0.01, 0.15)
+    assert float(pipe_manifest["selected_kappa"]) == pytest.approx(selected_kappa)
+    assert int(pipe_manifest["rebalance_freq_days"]) == expected_rebal_freq
+
+    with (art_dir / "models_bundle.pkl").open("rb") as fh:
+        models_bundle = pickle.load(fh)
+    assert float(models_bundle["selected_kappa"]) == pytest.approx(selected_kappa)
+    assert int(models_bundle["rebalance_freq_days"]) == expected_rebal_freq
+
+    # Spy on optimize_portfolio_series in final_eval to confirm frozen selected_kappa is consumed
+    seen_kappas: list[float] = []
+    orig_opt = final_eval_mod.optimize_portfolio_series
+
+    def _spy_optimize(*args: Any, **kwargs: Any) -> Any:
+        cfg_arg = kwargs.get("cfg")
+        if cfg_arg is not None:
+            seen_kappas.append(float(cfg_arg["portfolio"]["turnover_penalty_kappa"]))
+        return orig_opt(*args, **kwargs)
+
+    monkeypatch.setattr(final_eval_mod, "optimize_portfolio_series", _spy_optimize)
+
+    final_manifest = final_eval_mod.run_final_eval(
+        profile="mvp",
+        fast_smoke=True,
+        seed=42,
+        data_dir=data_dir,
+        artifacts_dir=art_dir,
+        reports_dir=rep_dir,
+    )
+
+    assert seen_kappas == [pytest.approx(selected_kappa)]
+    assert float(final_manifest["selected_kappa"]) == pytest.approx(selected_kappa)
+    assert int(final_manifest["rebalance_freq_days"]) == expected_rebal_freq
+
+    bt_summary = json.loads((rep_dir / "backtest_summary.json").read_text(encoding="utf-8"))
+    assert float(bt_summary["selected_kappa"]) == pytest.approx(selected_kappa)
+    assert int(bt_summary["rebalance_freq_days"]) == expected_rebal_freq
+
+
+

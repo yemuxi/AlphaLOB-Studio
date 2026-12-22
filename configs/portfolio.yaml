@@ -10,13 +10,14 @@ portfolio:
   size_active_limit: 0.10
   max_daily_turnover: 0.30
   risk_aversion_gamma: 2.0
-  turnover_penalty_kappa: 0.003
+  turnover_penalty_kappa: 0.15
+  kappa_grid: [0.003, 0.02, 0.05, 0.15, 0.30, 0.60, 1.00]
   impact_penalty_c: 0.01
   cov_lookback_days: 120
   solver_order: ["CLARABEL", "OSQP", "SCS"]
 
 backtest:
-  rebalance_freq_days: 1
+  rebalance_freq_days: 5
   execution_price: next_vwap
   cost_bps_two_side: 30.0     # 0.3% = 千分之 3 (commission + stamp duty + slippage)
   cost_sensitivity_bps: [10.0, 30.0, 50.0]

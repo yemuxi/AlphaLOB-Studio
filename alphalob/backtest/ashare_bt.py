@@ -19,6 +19,8 @@ Enforces A-share market microstructure rules:
 
 from __future__ import annotations
 
+import datetime as dt
+from bisect import bisect_right
 from collections.abc import Mapping, Sequence
 from dataclasses import dataclass, field
 from typing import Any
@@ -518,16 +520,23 @@ class AShareBacktester:
         target_weights_df: pl.DataFrame,
         daily_df: pl.DataFrame,
         universe_df: pl.DataFrame | None = None,
+        end_date: dt.date | None = None,
     ) -> tuple[pl.DataFrame, pl.DataFrame, dict[str, Any]]:
         """Run realistic daily A-share backtest with strict t -> t+1 VWAP execution.
 
         Args:
             target_weights_df: DataFrame with ``date``, ``code``, ``weight`` (and optional
                 ``bench_weight``). Row at ``date = t`` is decided at day ``t`` close and
-                executed on trading day ``t+1`` at ``adj_vwap``.
+                executed on trading day ``t+1`` at ``adj_vwap``. May be sparse (e.g.
+                weekly ``rebalance_freq_days=5``); intervening holding days mark to market
+                with zero turnover and zero transaction cost.
             daily_df: A-share daily panel conforming to ``ASHARE_DAILY_SCHEMA``.
             universe_df: Benchmark universe panel with ``date``, ``code``, ``bench_weight``.
                 If omitted, falls back to ``bench_weight`` in ``target_weights_df`` when present.
+            end_date: Optional inclusive end date for mark-to-market continuation after the
+                final rebalance signal. When provided, extends execution/MTM through the
+                largest market date ``<= end_date`` (never shrinking below the final signal's
+                execution day).
 
         Returns:
             Tuple ``(equity_df, realized_weights_df, summary)``.
@@ -581,7 +590,19 @@ class AShareBacktester:
             return empty_eq, empty_w, self._build_empty_summary()
 
         first_exec_idx = valid_signal_indices[0] + 1
-        last_exec_idx = min(valid_signal_indices[-1] + 1, len(market_dates) - 1)
+        base_last_exec_idx = min(valid_signal_indices[-1] + 1, len(market_dates) - 1)
+        last_exec_idx = base_last_exec_idx
+        if end_date is not None:
+            resolved_end = (
+                end_date.date()
+                if isinstance(end_date, dt.datetime)
+                else dt.date.fromisoformat(end_date)
+                if isinstance(end_date, str)
+                else end_date
+            )
+            end_idx = bisect_right(market_dates, resolved_end) - 1
+            if end_idx >= first_exec_idx and end_idx >= base_last_exec_idx:
+                last_exec_idx = end_idx
         if first_exec_idx > last_exec_idx:
             return empty_eq, empty_w, self._build_empty_summary()
 
@@ -662,6 +683,9 @@ class AShareBacktester:
         max_realized_participation = 0.0
         max_nav_conservation_error = 0.0
         min_cash_seen = state.cash
+        n_rebal_days = 0
+        rebal_turnovers: list[float] = []
+        last_bench_w: dict[str, float] = bench_by_date.get(seed_date, {})
 
         eq_rows: list[dict[str, Any]] = []
         realized_weight_rows: list[dict[str, Any]] = []
@@ -682,7 +706,9 @@ class AShareBacktester:
             day_sell_notional = 0.0
 
             target_w = target_by_date.get(d_prev)
+            is_rebalance_day = target_w is not None
             if target_w is not None:
+                n_rebal_days += 1
                 # Estimate executable portfolio value at day t VWAP (strictly <= day t)
                 nav_ref = state.cash
                 for code, qty in state.shares.items():
@@ -879,7 +905,11 @@ class AShareBacktester:
             port_ret = (nav_curr / prev_nav - 1.0) if prev_nav > 1e-12 else 0.0
 
             # Strictly causal benchmark return: w_b_{t-1} * (adj_close_t / adj_close_{t-1} - 1)
-            bench_w_prev = bench_by_date.get(d_prev, {})
+            if d_prev in bench_by_date:
+                bench_w_prev = bench_by_date[d_prev]
+                last_bench_w = bench_w_prev
+            else:
+                bench_w_prev = last_bench_w
             bench_ret = 0.0
             for code, bw in bench_w_prev.items():
                 bar_p = bars_prev.get(code)
@@ -906,6 +936,8 @@ class AShareBacktester:
                 if prev_nav > 1e-12
                 else 0.0
             )
+            if is_rebalance_day:
+                rebal_turnovers.append(float(one_way_turnover))
             cost_drag = (cost_cny / prev_nav) if prev_nav > 1e-12 else 0.0
             cash_weight = (state.cash / nav_curr) if nav_curr > 1e-12 else 0.0
 
@@ -938,7 +970,11 @@ class AShareBacktester:
             )
 
             # Record realized end-of-day weights conforming to PORTFOLIO_WEIGHT_SCHEMA
-            bench_w_curr = bench_by_date.get(d_curr, {})
+            if d_curr in bench_by_date:
+                bench_w_curr = bench_by_date[d_curr]
+                last_bench_w = bench_w_curr
+            else:
+                bench_w_curr = bench_w_prev
             out_codes = sorted(set(pos_values.keys()) | set(bench_w_curr.keys()))
             for code in out_codes:
                 w_real = (pos_values.get(code, 0.0) / nav_curr) if nav_curr > 1e-12 else 0.0
@@ -966,6 +1002,24 @@ class AShareBacktester:
             realized_weights_df = empty_w
 
         perf = compute_performance_metrics(equity_df)
+        avg_rebalance_turnover = (
+            float(np.mean(rebal_turnovers)) if rebal_turnovers else 0.0
+        )
+        execution_audit: dict[str, Any] = {
+            "rebalance_days": int(n_rebal_days),
+            "avg_rebalance_turnover": float(avg_rebalance_turnover),
+            "avg_daily_turnover": float(perf["avg_daily_turnover"]),
+            "n_blocked_buys": int(state.n_blocked_buys),
+            "n_blocked_sells": int(state.n_blocked_sells),
+            "n_blocked_t_plus_1": int(state.n_blocked_t_plus_1),
+            "n_blocked_limit_up": int(state.n_blocked_limit_up),
+            "n_blocked_limit_down": int(state.n_blocked_limit_down),
+            "n_blocked_suspended": int(state.n_blocked_suspended),
+            "n_liquidity_clipped": int(state.n_liquidity_clipped),
+            "max_realized_participation": float(max_realized_participation),
+            "max_nav_conservation_error": float(max_nav_conservation_error),
+            "min_cash": float(min_cash_seen),
+        }
         summary: dict[str, Any] = {
             **perf,
             "initial_capital": self.initial_capital,
@@ -982,6 +1036,8 @@ class AShareBacktester:
             "total_slippage_cny": float(equity_df["slippage_cny"].sum()),
             "total_buy_notional": float(equity_df["buy_notional"].sum()),
             "total_sell_notional": float(equity_df["sell_notional"].sum()),
+            "rebalance_days": int(n_rebal_days),
+            "avg_rebalance_turnover": float(avg_rebalance_turnover),
             "n_blocked_buys": int(state.n_blocked_buys),
             "n_blocked_sells": int(state.n_blocked_sells),
             "n_blocked_t_plus_1": int(state.n_blocked_t_plus_1),
@@ -996,11 +1052,27 @@ class AShareBacktester:
             "enforce_limit_up_down": self.enforce_limit_up_down,
             "enforce_suspension": self.enforce_suspension,
             "max_participation_of_amount": self.max_participation_of_amount,
+            "execution_audit": execution_audit,
         }
         return equity_df, realized_weights_df, summary
 
     def _build_empty_summary(self) -> dict[str, Any]:
         perf = compute_performance_metrics(pl.DataFrame(schema=EQUITY_CURVE_SCHEMA))
+        execution_audit: dict[str, Any] = {
+            "rebalance_days": 0,
+            "avg_rebalance_turnover": 0.0,
+            "avg_daily_turnover": float(perf["avg_daily_turnover"]),
+            "n_blocked_buys": 0,
+            "n_blocked_sells": 0,
+            "n_blocked_t_plus_1": 0,
+            "n_blocked_limit_up": 0,
+            "n_blocked_limit_down": 0,
+            "n_blocked_suspended": 0,
+            "n_liquidity_clipped": 0,
+            "max_realized_participation": 0.0,
+            "max_nav_conservation_error": 0.0,
+            "min_cash": self.initial_capital,
+        }
         return {
             **perf,
             "initial_capital": self.initial_capital,
@@ -1017,6 +1089,8 @@ class AShareBacktester:
             "total_slippage_cny": 0.0,
             "total_buy_notional": 0.0,
             "total_sell_notional": 0.0,
+            "rebalance_days": 0,
+            "avg_rebalance_turnover": 0.0,
             "n_blocked_buys": 0,
             "n_blocked_sells": 0,
             "n_blocked_t_plus_1": 0,
@@ -1031,6 +1105,7 @@ class AShareBacktester:
             "enforce_limit_up_down": self.enforce_limit_up_down,
             "enforce_suspension": self.enforce_suspension,
             "max_participation_of_amount": self.max_participation_of_amount,
+            "execution_audit": execution_audit,
         }
 
 
@@ -1046,6 +1121,7 @@ def run_cost_sensitivity(
     enforce_limit_up_down: bool = True,
     enforce_suspension: bool = True,
     initial_capital: float = 1e8,
+    end_date: dt.date | None = None,
 ) -> pl.DataFrame:
     """Run backtest sensitivity sweep across round-trip transaction cost levels.
 
@@ -1061,6 +1137,7 @@ def run_cost_sensitivity(
         enforce_limit_up_down: Whether to enforce one-word limit-up/down blocking.
         enforce_suspension: Whether to enforce suspension freezing.
         initial_capital: Initial cash capital in CNY.
+        end_date: Optional inclusive end date forwarded to :meth:`AShareBacktester.run`.
 
     Returns:
         Polars DataFrame sorted ascending by ``cost_bps_two_side``.
@@ -1101,6 +1178,7 @@ def run_cost_sensitivity(
             target_weights_df=target_weights_df,
             daily_df=daily_df,
             universe_df=universe_df,
+            end_date=end_date,
         )
         rows.append(
             {

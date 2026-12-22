@@ -12,6 +12,7 @@ from __future__ import annotations
 import argparse
 import copy
 import datetime as dt
+import inspect
 import json
 import pickle
 import sys
@@ -233,7 +234,7 @@ def run_final_eval(
     """Run frozen single-pass test evaluation across A-share and Crypto L2 tracks."""
     data_cfg = load_yaml("data")
     factors_cfg = load_yaml("factors")
-    portfolio_cfg = load_yaml("portfolio")
+    portfolio_cfg = copy.deepcopy(load_yaml("portfolio"))
     exec_cfg = load_yaml("exec")
 
     base_data = Path(data_dir) if data_dir is not None else (PROJECT_ROOT / "data")
@@ -260,6 +261,15 @@ def run_final_eval(
         pool = pickle.load(fh)
     with (art_dir / "models_bundle.pkl").open("rb") as fh:
         models_bundle = pickle.load(fh)
+    selected_kappa = models_bundle.get("selected_kappa")
+    if selected_kappa is not None:
+        portfolio_cfg.setdefault("portfolio", {})["turnover_penalty_kappa"] = float(
+            selected_kappa
+        )
+    effective_kappa = float(
+        portfolio_cfg.get("portfolio", {}).get("turnover_penalty_kappa", 0.01)
+    )
+    rebal_freq = int(portfolio_cfg.get("backtest", {}).get("rebalance_freq_days", 1))
     with (art_dir / "exec_bundle.pkl").open("rb") as fh:
         exec_bundle = pickle.load(fh)
     rl_agent = PPOExecutionAgent.load(art_dir / "rl_exec_agent.pt", device="cpu")
@@ -451,14 +461,17 @@ def run_final_eval(
         universe_df=full_univ,
         cfg=portfolio_cfg,
     )
-    bt_res = run_full_backtest_and_attribution(
-        target_weights_df=target_weights_df,
-        daily_df=causal_daily,
-        universe_df=full_univ if not full_univ.is_empty() else None,
-        pred_df=pred_ens,
-        cfg=portfolio_cfg,
-        model="ensemble_all",
-    )
+    bt_attr_kwargs: dict[str, Any] = {
+        "target_weights_df": target_weights_df,
+        "daily_df": causal_daily,
+        "universe_df": full_univ if not full_univ.is_empty() else None,
+        "pred_df": pred_ens,
+        "cfg": portfolio_cfg,
+        "model": "ensemble_all",
+    }
+    if "end_date" in inspect.signature(run_full_backtest_and_attribution).parameters:
+        bt_attr_kwargs["end_date"] = max(test_dates)
+    bt_res = run_full_backtest_and_attribution(**bt_attr_kwargs)
 
     bt_res["equity_df"].write_parquet(rep_dir / "equity_curve.parquet")
     bt_res["cost_sensitivity_df"].write_parquet(rep_dir / "cost_sensitivity.parquet")
@@ -485,6 +498,8 @@ def run_final_eval(
     backtest_summary: dict[str, Any] = {
         **bt_res["performance"],
         "cost_bps_two_side": cost_bps_two_side,
+        "selected_kappa": effective_kappa,
+        "rebalance_freq_days": rebal_freq,
         "execution_audit": bt_res["backtest_summary"],
         "ic_summary": bt_res["ic_summary"],
         "n_trials": int(pool_summary["n_trials"]),
@@ -589,6 +604,8 @@ def run_final_eval(
         "config_hash": config_hash,
         "ashare_test_range": ashare_test_range,
         "crypto_test_range": crypto_test_range,
+        "selected_kappa": effective_kappa,
+        "rebalance_freq_days": rebal_freq,
         "n_trials": int(pool_summary["n_trials"]),
         "simulated_l2": True,
         "generated_at_utc": dt.datetime.now(dt.timezone.utc).isoformat(),

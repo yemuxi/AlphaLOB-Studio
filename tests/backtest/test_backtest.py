@@ -750,3 +750,141 @@ def test_run_full_backtest_and_attribution_end_to_end(
     assert res["ic_summary"] is not None and res["ic_summary"]["mean_rankic"] > 0.5
     assert res["ic_decay_df"] is not None and res["ic_decay_df"]["horizon"].to_list() == [1, 5, 10, 20]
     assert res["quantile_summary_df"] is not None and res["quantile_summary_df"].height == 5
+
+
+# ---------------------------------------------------------------------------
+# 8. Weekly Sparse Rebalance & end_date Mark-to-Market Continuation Tests
+# ---------------------------------------------------------------------------
+
+
+def test_weekly_sparse_rebalance_with_end_date_mtm_and_zero_holding_cost(
+    sample_ashare_daily: pl.DataFrame,
+    sample_ashare_universe: pl.DataFrame,
+) -> None:
+    """Weekly sparse target weights (freq=5) with end_date hold with 0 trades/cost and full MTM."""
+    all_dates = sorted(sample_ashare_daily["date"].unique().to_list())
+    start_idx = 10
+    end_idx = 65  # 55 trading days of execution (indices 11..65)
+    end_date = all_dates[end_idx]
+
+    # Daily signals on indices 10..64 -> daily execution covers indices 11..65 (exact match to end_date)
+    daily_w_df = _build_rotating_weights(
+        sample_ashare_daily, sample_ashare_universe, start_idx=start_idx, end_idx=end_idx
+    )
+
+    # Weekly sparse target weights (every 5 trading days: indices 10, 15, ..., 60 -> 11 signals).
+    # Final weekly signal is index 60 (executes on index 61), leaving 4 trailing MTM days (62..65).
+    weekly_signal_dates = all_dates[start_idx:end_idx:5]
+    assert weekly_signal_dates[-1] == all_dates[60]
+    weekly_exec_dates = {all_dates[all_dates.index(d) + 1] for d in weekly_signal_dates}
+    weekly_w_df = daily_w_df.filter(pl.col("date").is_in(weekly_signal_dates))
+
+    bt = AShareBacktester(cost_bps_two_side=30.0, initial_capital=1e8)
+    eq_weekly, rw_weekly, sum_weekly = bt.run(
+        weekly_w_df, sample_ashare_daily, sample_ashare_universe, end_date=end_date
+    )
+    eq_daily, _, sum_daily = bt.run(
+        daily_w_df, sample_ashare_daily, sample_ashare_universe, end_date=end_date
+    )
+    # Backward compatibility: end_date=None stops on final signal's execution date (index 61)
+    eq_default, _, _ = bt.run(weekly_w_df, sample_ashare_daily, sample_ashare_universe)
+    assert eq_default["date"][-1] == all_dates[61]
+
+    # Full daily MTM coverage from first_exec_idx (11) through end_date (65)
+    expected_exec_dates = all_dates[start_idx + 1 : end_idx + 1]
+    assert eq_weekly["date"].to_list() == expected_exec_dates
+    assert eq_weekly["date"][-1] == end_date
+    assert eq_weekly.height == eq_daily.height == len(expected_exec_dates)
+    validate_polars_schema(rw_weekly, PORTFOLIO_WEIGHT_SCHEMA)
+    assert sorted(rw_weekly["date"].unique().to_list()) == expected_exec_dates
+
+    # Verify exact NAV conservation and non-negative cash
+    assert sum_weekly["max_nav_conservation_error"] == pytest.approx(0.0, abs=1e-12)
+    nav_err = float((eq_weekly["nav"] - (eq_weekly["cash"] + eq_weekly["holdings_value"])).abs().max())
+    assert nav_err < 1e-6
+    assert sum_weekly["min_cash"] >= -1e-6
+
+    # Verify 0 trades, 0 turnover, 0 cost, unchanged cash & unchanged shares on every holding day
+    rebal_rows = eq_weekly.filter(pl.col("date").is_in(list(weekly_exec_dates)))
+    hold_rows = eq_weekly.filter(~pl.col("date").is_in(list(weekly_exec_dates)))
+    assert rebal_rows.height == len(weekly_signal_dates) == 11
+    assert hold_rows.height == eq_weekly.height - rebal_rows.height == 44
+
+    assert float(hold_rows["buy_notional"].abs().max()) == 0.0
+    assert float(hold_rows["sell_notional"].abs().max()) == 0.0
+    assert float(hold_rows["turnover"].abs().max()) == 0.0
+    assert float(hold_rows["cost_cny"].abs().max()) == 0.0
+    assert float(hold_rows["cost_drag"].abs().max()) == 0.0
+    assert int(hold_rows["n_blocked_buys"].sum()) == 0
+    assert int(hold_rows["n_blocked_sells"].sum()) == 0
+    assert int(hold_rows["n_liquidity_clipped"].sum()) == 0
+
+    # Trailing days after final rebalance (indices 62..65) actively mark to market
+    trailing_rows = eq_weekly.filter(pl.col("date") > all_dates[61])
+    assert trailing_rows.height == 4
+    assert float(trailing_rows["port_ret"].abs().sum()) > 0.0
+    assert float(trailing_rows["bench_ret"].abs().sum()) > 0.0
+
+    # Verify cash and implied share quantities stay strictly unchanged across every non-rebalance day
+    eq_records = eq_weekly.to_dicts()
+    px_map = {
+        (row["date"], row["code"]): float(row["adj_close"])
+        for row in sample_ashare_daily.select(["date", "code", "adj_close"]).to_dicts()
+    }
+    rw_by_date: dict[dt.date, dict[str, float]] = {}
+    for row in rw_weekly.to_dicts():
+        rw_by_date.setdefault(row["date"], {})[row["code"]] = float(row["weight"])
+
+    for prev_rec, cur_rec in zip(eq_records[:-1], eq_records[1:], strict=True):
+        if cur_rec["date"] not in weekly_exec_dates:
+            assert cur_rec["cash"] == pytest.approx(prev_rec["cash"], abs=1e-9)
+            prev_w = rw_by_date[prev_rec["date"]]
+            cur_w = rw_by_date[cur_rec["date"]]
+            for code in set(prev_w.keys()) | set(cur_w.keys()):
+                w_p = prev_w.get(code, 0.0)
+                w_c = cur_w.get(code, 0.0)
+                if w_p > 1e-12 or w_c > 1e-12:
+                    px_p = px_map[(prev_rec["date"], code)]
+                    px_c = px_map[(cur_rec["date"], code)]
+                    sh_p = w_p * prev_rec["nav"] / px_p
+                    sh_c = w_c * cur_rec["nav"] / px_c
+                    assert sh_c == pytest.approx(sh_p, rel=1e-9, abs=1e-6)
+
+    # Verify execution_audit reports rebalance_days & avg_rebalance_turnover cleanly
+    audit = sum_weekly["execution_audit"]
+    assert audit["rebalance_days"] == 11
+    assert sum_weekly["rebalance_days"] == 11
+    assert audit["avg_daily_turnover"] == pytest.approx(sum_weekly["avg_daily_turnover"], abs=1e-12)
+    assert audit["avg_rebalance_turnover"] > audit["avg_daily_turnover"] > 0.0
+    expected_rebal_to = float(rebal_rows["turnover"].mean())
+    assert audit["avg_rebalance_turnover"] == pytest.approx(expected_rebal_to, rel=1e-12)
+    assert audit["avg_rebalance_turnover"] == pytest.approx(
+        sum_weekly["avg_daily_turnover"] * eq_weekly.height / 11.0, rel=1e-12
+    )
+
+    # Weekly rebalancing has strictly lower total cost drag and daily turnover than daily rebalancing
+    assert sum_weekly["total_cost_drag"] < sum_daily["total_cost_drag"]
+    assert sum_weekly["total_cost_cny"] < sum_daily["total_cost_cny"]
+    assert sum_weekly["avg_daily_turnover"] < sum_daily["avg_daily_turnover"]
+
+    # Verify run_cost_sensitivity and run_full_backtest_and_attribution forward end_date cleanly
+    sens_weekly = run_cost_sensitivity(
+        target_weights_df=weekly_w_df,
+        daily_df=sample_ashare_daily,
+        universe_df=sample_ashare_universe,
+        cost_levels_bps=(10.0, 30.0, 50.0),
+        end_date=end_date,
+    )
+    assert sens_weekly["n_days"].to_list() == [eq_weekly.height] * 3
+    assert sens_weekly["final_nav"][0] > sens_weekly["final_nav"][1] > sens_weekly["final_nav"][2]
+
+    full_res = run_full_backtest_and_attribution(
+        target_weights_df=weekly_w_df,
+        daily_df=sample_ashare_daily,
+        universe_df=sample_ashare_universe,
+        end_date=end_date,
+    )
+    assert full_res["equity_df"]["date"][-1] == end_date
+    assert full_res["equity_df"].height == eq_weekly.height
+    assert full_res["cost_sensitivity_df"]["n_days"].to_list() == [eq_weekly.height] * 3
+    assert full_res["backtest_summary"]["execution_audit"]["rebalance_days"] == 11

@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import datetime as dt
 from collections.abc import Mapping
 from typing import Any
 
@@ -42,6 +43,7 @@ def run_full_backtest_and_attribution(
     cfg: Mapping[str, Any] | None = None,
     initial_capital: float = 1e8,
     model: str | None = None,
+    end_date: dt.date | None = None,
 ) -> dict[str, Any]:
     """Run A-share backtest, performance metrics, cost sensitivity, Barra attribution & IC suite.
 
@@ -54,6 +56,9 @@ def run_full_backtest_and_attribution(
         cfg: Optional configuration mapping (e.g. loaded ``configs/portfolio.yaml``).
         initial_capital: Starting cash capital in CNY (default ``1e8``).
         model: Optional model filter when ``pred_df`` contains multiple models.
+        end_date: Optional inclusive end date forwarded to :meth:`AShareBacktester.run`
+            and :func:`run_cost_sensitivity` so sparse/weekly portfolios mark to market
+            through ``end_date``.
 
     Returns:
         Dictionary containing:
@@ -98,6 +103,7 @@ def run_full_backtest_and_attribution(
         target_weights_df=target_weights_df,
         daily_df=daily_df,
         universe_df=universe_df,
+        end_date=end_date,
     )
     performance = compute_performance_metrics(equity_df)
 
@@ -119,6 +125,7 @@ def run_full_backtest_and_attribution(
         enforce_limit_up_down=enforce_limit_up_down,
         enforce_suspension=enforce_suspension,
         initial_capital=initial_capital,
+        end_date=end_date,
     )
 
     ic_series_df: pl.DataFrame | None = None
