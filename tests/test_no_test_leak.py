@@ -567,4 +567,167 @@ def test_val_only_kappa_search_and_frozen_final_eval_smoke(
     assert int(bt_summary["rebalance_freq_days"]) == expected_rebal_freq
 
 
+def test_reuse_factor_pool_guards_and_cli_flag(tmp_path: Path) -> None:
+    """Verify --reuse-factor-pool CLI flag and missing/empty/test_ic-tampered pool guards."""
+    import pickle
+
+    from alphalob.mining.pool import AlphaFactorPool, MinedFactor
+    from scripts.run_pipeline import parse_args, run_pipeline
+
+    assert parse_args([]).reuse_factor_pool is False
+    assert parse_args(["--reuse-factor-pool"]).reuse_factor_pool is True
+
+    data_dir = tmp_path / "data"
+    art_dir = tmp_path / "artifacts"
+    rep_dir = tmp_path / "reports"
+    art_dir.mkdir(parents=True, exist_ok=True)
+
+    # 1. Missing factor_pool.pkl must raise FileNotFoundError
+    with pytest.raises(FileNotFoundError, match="factor_pool.pkl"):
+        run_pipeline(
+            profile="mvp",
+            fast_smoke=True,
+            data_dir=data_dir,
+            artifacts_dir=art_dir,
+            reports_dir=rep_dir,
+            skip_akshare=True,
+            force_cpu=True,
+            reuse_factor_pool=True,
+        )
+
+    # 2. Empty pool / n_trials == 0 must raise ValueError
+    empty_pool = AlphaFactorPool(capacity=4)
+    with (art_dir / "factor_pool.pkl").open("wb") as fh:
+        pickle.dump(empty_pool, fh)
+    with pytest.raises(ValueError, match="n_trials"):
+        run_pipeline(
+            profile="mvp",
+            fast_smoke=True,
+            data_dir=data_dir,
+            artifacts_dir=art_dir,
+            reports_dir=rep_dir,
+            skip_akshare=True,
+            force_cpu=True,
+            reuse_factor_pool=True,
+        )
+
+    empty_pool.n_trials = 16
+    with (art_dir / "factor_pool.pkl").open("wb") as fh:
+        pickle.dump(empty_pool, fh)
+    with pytest.raises(ValueError, match="no factors"):
+        run_pipeline(
+            profile="mvp",
+            fast_smoke=True,
+            data_dir=data_dir,
+            artifacts_dir=art_dir,
+            reports_dir=rep_dir,
+            skip_akshare=True,
+            force_cpu=True,
+            reuse_factor_pool=True,
+        )
+
+    # 3. Tampered pool with non-None test_ic MUST be rejected (zero test-leakage guard)
+    tampered_pool = AlphaFactorPool(capacity=4)
+    tampered_pool.n_trials = 64
+    tampered_pool.factors.append(
+        MinedFactor(
+            expr_rpn=("ret_5d",),
+            expr_str="ret_5d",
+            train_ic=0.03,
+            train_icir=0.45,
+            val_ic=0.02,
+            val_icir=0.30,
+            test_ic=0.055,
+            weight=1.0,
+        )
+    )
+    with (art_dir / "factor_pool.pkl").open("wb") as fh:
+        pickle.dump(tampered_pool, fh)
+    with pytest.raises(PermissionError, match="Test-period lock violation"):
+        run_pipeline(
+            profile="mvp",
+            fast_smoke=True,
+            data_dir=data_dir,
+            artifacts_dir=art_dir,
+            reports_dir=rep_dir,
+            skip_akshare=True,
+            force_cpu=True,
+            reuse_factor_pool=True,
+        )
+
+    # 4. Tampered pool with test_icir populated must also be rejected
+    tampered_pool.factors[0].test_ic = None
+    tampered_pool.factors[0].test_icir = 0.72
+    with (art_dir / "factor_pool.pkl").open("wb") as fh:
+        pickle.dump(tampered_pool, fh)
+    with pytest.raises(PermissionError, match="Test-period lock violation"):
+        run_pipeline(
+            profile="mvp",
+            fast_smoke=True,
+            data_dir=data_dir,
+            artifacts_dir=art_dir,
+            reports_dir=rep_dir,
+            skip_akshare=True,
+            force_cpu=True,
+            reuse_factor_pool=True,
+        )
+
+
+def test_reuse_factor_pool_skips_mining_smoke(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """Valid frozen factor_pool.pkl with test_ic=None skips mine_factors cleanly."""
+    import pickle
+
+    from alphalob.mining.pool import AlphaFactorPool, MinedFactor
+    import scripts.run_pipeline as run_pipe_mod
+
+    data_dir = tmp_path / "data"
+    art_dir = tmp_path / "artifacts"
+    rep_dir = tmp_path / "reports"
+    art_dir.mkdir(parents=True, exist_ok=True)
+
+    clean_pool = AlphaFactorPool(capacity=4)
+    clean_pool.n_trials = 32
+    clean_pool.factors.append(
+        MinedFactor(
+            expr_rpn=("ret_5d",),
+            expr_str="ret_5d",
+            train_ic=0.025,
+            train_icir=0.35,
+            val_ic=0.018,
+            val_icir=0.25,
+            test_ic=None,
+            test_icir=None,
+            weight=1.0,
+        )
+    )
+    with (art_dir / "factor_pool.pkl").open("wb") as fh:
+        pickle.dump(clean_pool, fh)
+
+    def _forbid_mine_factors(*args: Any, **kwargs: Any) -> Any:
+        raise AssertionError("mine_factors must NOT be called when reuse_factor_pool=True")
+
+    monkeypatch.setattr(run_pipe_mod, "mine_factors", _forbid_mine_factors)
+
+    manifest = run_pipe_mod.run_pipeline(
+        profile="mvp",
+        fast_smoke=True,
+        seed=42,
+        data_dir=data_dir,
+        artifacts_dir=art_dir,
+        reports_dir=rep_dir,
+        skip_akshare=True,
+        force_cpu=True,
+        reuse_factor_pool=True,
+    )
+
+    assert manifest["n_trials"] == 32
+    assert manifest["pool_size"] == 1
+    assert manifest["reused_factor_pool"] is True
+    assert (rep_dir / "factor_pool_val.parquet").exists()
+
+
+
 

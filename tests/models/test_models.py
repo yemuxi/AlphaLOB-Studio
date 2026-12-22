@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import datetime as dt
+import tracemalloc
 
 import numpy as np
 import polars as pl
@@ -396,6 +397,208 @@ def test_gru_sequence_causality_perturbation() -> None:
     clean_after = clean_preds.filter(pl.col("date") > t_cut).sort(["date", "code"])
     pert_after = pert_preds.filter(pl.col("date") > t_cut).sort(["date", "code"])
     assert not np.allclose(clean_after["pred"].to_numpy(), pert_after["pred"].to_numpy())
+
+
+def test_gru_lazy_batch_windows_exact_match_and_flat_memory(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """Batch-sliced 2D flat_x windows must match brute-force causal 3D windows bit-for-bit
+    AND keep RAM flat without ever materializing a full 3D `(N, seq_len, F)` array."""
+    rng = np.random.default_rng(12345)
+    dates = _make_trading_dates(30)
+    feat_cols = ["f1", "f2", "f3", "f4"]
+
+    # Deliberately jagged panel:
+    # - stock A: full 30 days
+    # - stock B: starts late (only 4 rows < seq_len=7 -> heavy zero padding & stock-boundary test)
+    # - stock C: has a 6-day suspension gap in the middle + NaN feature + NaN label
+    # - stock D: only has early dates before target_dates (inactive stock in mid-panel targets)
+    stock_day_indices: dict[str, list[int]] = {
+        "sh.600001": list(range(30)),
+        "sh.600002": [2, 5, 14, 20],
+        "sh.600003": [0, 1, 2, 3, 4, 11, 12, 13, 14, 15, 22, 23, 24, 25],
+        "sh.600004": [0, 1, 2, 3],
+    }
+    rows: list[dict] = []
+    for code, day_idxs in stock_day_indices.items():
+        for d_i in day_idxs:
+            vals = rng.normal(0.0, 2.0, size=len(feat_cols))
+            lbl = float(rng.normal(0.0, 0.05))
+            if code == "sh.600003" and d_i == 12:
+                vals[1] = float("nan")
+            if code == "sh.600003" and d_i == 14:
+                lbl = float("nan")
+            rows.append(
+                {
+                    "date": dates[d_i],
+                    "code": code,
+                    "f1": float(vals[0]),
+                    "f2": float(vals[1]),
+                    "f3": float(vals[2]),
+                    "f4": float(vals[3]),
+                    "label": lbl,
+                }
+            )
+    # Shuffle rows to also verify deterministic (code, date) ordering
+    perm = rng.permutation(len(rows))
+    jagged_panel = pl.DataFrame([rows[int(i)] for i in perm]).with_columns(
+        pl.col("date").cast(pl.Date)
+    )
+    tr_dates = dates[:15]
+
+    def _brute_force_causal_windows(
+        gru_model: GRUAlphaModel,
+        panel_df: pl.DataFrame,
+        target_dates: set[dt.date],
+        require_label: bool,
+    ) -> tuple[np.ndarray, np.ndarray, list[dt.date], list[str]]:
+        assert gru_model.impute_values_ is not None
+        assert gru_model.mean_ is not None
+        assert gru_model.std_ is not None
+        L = gru_model.seq_len
+        F = len(feat_cols)
+        sub = panel_df.filter(pl.col("date") <= max(target_dates)).sort(["code", "date"])
+        exp_wins: list[np.ndarray] = []
+        exp_y: list[float] = []
+        exp_dates: list[dt.date] = []
+        exp_codes: list[str] = []
+        for code in sorted(sub["code"].unique().to_list()):
+            sdf = sub.filter(pl.col("code") == code).sort("date")
+            s_dates = sdf["date"].to_list()
+            s_y = sdf["label"].to_numpy().astype(np.float64)
+            s_x = sdf.select(feat_cols).to_numpy().astype(np.float64, copy=True)
+            s_x[~np.isfinite(s_x)] = np.nan
+            s_x = np.where(np.isnan(s_x), gru_model.impute_values_[None, :], s_x)
+            s_x = ((s_x - gru_model.mean_[None, :]) / gru_model.std_[None, :]).astype(np.float32)
+
+            for k, d in enumerate(s_dates):
+                if d not in target_dates:
+                    continue
+                if require_label and not np.isfinite(s_y[k]):
+                    continue
+                win = np.zeros((L, F), dtype=np.float32)
+                start_k = max(0, k - L + 1)
+                hist = s_x[start_k : k + 1]
+                win[L - len(hist) :] = hist
+                exp_wins.append(win)
+                exp_y.append(float(s_y[k]))
+                exp_dates.append(d)
+                exp_codes.append(code)
+        return (
+            np.stack(exp_wins, axis=0),
+            np.asarray(exp_y, dtype=np.float32),
+            exp_dates,
+            exp_codes,
+        )
+
+    for seq_len in (1, 7):
+        for target_slice, req_lbl in (
+            (set(dates[:15]), True),    # starts at day 0 -> exercises leading zero-padding
+            (set(dates[10:26]), True),  # mid-panel -> exercises per-stock lookback trimming + NaN label skip
+            (set(dates[12:26]), False), # inference mode -> keeps NaN label rows
+        ):
+            gru = GRUAlphaModel(seq_len=seq_len, batch_size=5, use_cuda=False, seed=42)
+            gru._fit_normalizer(jagged_panel, feat_cols, set(tr_dates))
+
+            flat_x, end_idx, y_arr, out_dates, out_codes = gru._build_causal_sequence_index(
+                jagged_panel,
+                feature_cols=feat_cols,
+                target_dates=target_slice,
+                label_col="label",
+                require_label=req_lbl,
+            )
+            assert flat_x.ndim == 2 and flat_x.dtype == np.float32
+            assert end_idx.ndim == 1 and end_idx.dtype == np.int64
+
+            exp_x, exp_y, exp_dates, exp_codes = _brute_force_causal_windows(
+                gru, jagged_panel, target_slice, require_label=req_lbl
+            )
+            assert out_dates == exp_dates
+            assert out_codes == exp_codes
+            assert y_arr is not None
+            np.testing.assert_allclose(y_arr, exp_y, rtol=0.0, atol=0.0, equal_nan=True)
+
+            # Gather in mini-batches and check bit-for-bit equality with brute-force 3D windows
+            offsets = np.arange(-seq_len + 1, 1, dtype=np.int64)
+            gathered_batches: list[np.ndarray] = []
+            for start_i in range(0, len(end_idx), gru.batch_size):
+                batch_end = end_idx[start_i : start_i + gru.batch_size]
+                batch_win = flat_x[batch_end[:, None] + offsets[None, :]]
+                assert batch_win.shape == (len(batch_end), seq_len, len(feat_cols))
+                assert batch_win.dtype == np.float32
+                gathered_batches.append(batch_win)
+            got_x = np.concatenate(gathered_batches, axis=0)
+            assert np.array_equal(got_x, exp_x)
+
+    # --- Memory-flatness & no-full-3D-materialization verification ---
+    n_stocks_mem = 200
+    n_days_mem = 200
+    n_feat_mem = 24
+    seq_len_mem = 20
+    mem_dates = _make_trading_dates(n_days_mem)
+    mem_feat_cols = [f"fm_{j}" for j in range(n_feat_mem)]
+    total_rows = n_stocks_mem * n_days_mem
+
+    data_dict: dict[str, object] = {
+        "date": mem_dates * n_stocks_mem,
+        "code": np.repeat([f"sh.60{i:04d}" for i in range(n_stocks_mem)], n_days_mem),
+        "label": rng.normal(0.0, 0.02, size=total_rows).astype(np.float64),
+    }
+    for j, col in enumerate(mem_feat_cols):
+        data_dict[col] = rng.normal(0.0, 1.0, size=total_rows).astype(np.float64)
+    mem_panel = pl.DataFrame(data_dict).with_columns(pl.col("date").cast(pl.Date))
+
+    # Forbid calling full-3D materialization during fit_panel and predict_panel
+    def _forbid_full_3d(*args: object, **kwargs: object) -> None:
+        raise AssertionError("fit_panel / predict_panel must never materialize full 3D windows!")
+
+    monkeypatch.setattr(GRUAlphaModel, "_build_causal_sequences", _forbid_full_3d)
+
+    gru_mem = GRUAlphaModel(
+        seq_len=seq_len_mem,
+        hidden_dim=8,
+        batch_size=256,
+        max_epochs=1,
+        early_stopping_patience=1,
+        use_cuda=False,
+        seed=42,
+    )
+    gru_mem.fit_panel(
+        mem_panel,
+        mem_feat_cols,
+        "label",
+        train_dates=mem_dates[:150],
+        val_dates=mem_dates[160:180],
+    )
+
+    # Measure 2D flat_x size & peak Python/NumPy memory across ALL 40,000 samples:
+    # Full 3D window array would be 40,000 * 20 * 24 * 4 = 76.8 MB.
+    full_3d_bytes = total_rows * seq_len_mem * n_feat_mem * 4
+    tracemalloc.start()
+    try:
+        flat_x_all, end_idx_all, _, _, _ = gru_mem._build_causal_sequence_index(
+            mem_panel,
+            feature_cols=mem_feat_cols,
+            target_dates=set(mem_dates),
+            label_col=None,
+            require_label=False,
+        )
+        preds_all = gru_mem._predict_from_index(flat_x_all, end_idx_all)
+        _, peak_bytes = tracemalloc.get_traced_memory()
+    finally:
+        tracemalloc.stop()
+
+    assert len(end_idx_all) == total_rows
+    assert len(preds_all) == total_rows
+    assert np.all(np.isfinite(preds_all))
+    # Compact 2D flat_x must be >10x smaller than a materialized 3D array
+    assert flat_x_all.nbytes < full_3d_bytes / 10.0
+    # Peak traced allocation during index build + batched inference stays well below full 3D size
+    assert peak_bytes < full_3d_bytes * 0.5
+
+    # Also verify predict_panel end-to-end under the forbidden-3D guard
+    pred_df = gru_mem.predict_panel(mem_panel, mem_feat_cols, mem_dates[180:])
+    assert pred_df.height == n_stocks_mem * 20
 
 
 # ---------------------------------------------------------------------------

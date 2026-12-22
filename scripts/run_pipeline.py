@@ -13,6 +13,7 @@ from __future__ import annotations
 import argparse
 import copy
 import datetime as dt
+import gc
 import inspect
 import json
 import pickle
@@ -339,6 +340,38 @@ def _prepare_pool_for_pickle(pool: Any) -> Any:
     return pool
 
 
+def _load_and_validate_reused_factor_pool(pool_path: Path) -> Any:
+    """Load frozen `factor_pool.pkl` and enforce integrity & zero test-period leakage."""
+    if not pool_path.exists():
+        raise FileNotFoundError(
+            f"--reuse-factor-pool requested, but frozen factor pool does not exist: {pool_path}"
+        )
+    with pool_path.open("rb") as fh:
+        pool_cpu = pickle.load(fh)
+    n_trials = int(getattr(pool_cpu, "n_trials", 0))
+    factors = getattr(pool_cpu, "factors", None)
+    if n_trials < 1:
+        raise ValueError(
+            f"Reused factor pool {pool_path} has invalid n_trials={n_trials} (expected >= 1)."
+        )
+    if not factors or len(factors) < 1:
+        raise ValueError(
+            f"Reused factor pool {pool_path} contains no factors (expected >= 1)."
+        )
+    leaked_indices = [
+        idx
+        for idx, fac in enumerate(factors)
+        if getattr(fac, "test_ic", None) is not None
+        or getattr(fac, "test_icir", None) is not None
+    ]
+    if leaked_indices:
+        raise PermissionError(
+            f"Test-period lock violation: reused factor pool {pool_path} has "
+            f"test_ic/test_icir populated on factor indices {leaked_indices}."
+        )
+    return _prepare_pool_for_pickle(pool_cpu)
+
+
 def _move_gru_to_cpu(gru: GRUAlphaModel) -> GRUAlphaModel:
     if gru.model_ is not None:
         gru.model_ = gru.model_.to("cpu")
@@ -356,6 +389,7 @@ def run_pipeline(
     reports_dir: Path | None = None,
     skip_akshare: bool = False,
     force_cpu: bool = False,
+    reuse_factor_pool: bool = False,
 ) -> dict[str, Any]:
     """Execute strictly train+val end-to-end pipeline and persist frozen artifacts."""
     if profile not in ("mvp", "full"):
@@ -388,6 +422,10 @@ def run_pipeline(
     rep_dir = Path(reports_dir) if reports_dir is not None else (PROJECT_ROOT / "reports")
     art_dir.mkdir(parents=True, exist_ok=True)
     rep_dir.mkdir(parents=True, exist_ok=True)
+
+    reused_pool: Any | None = None
+    if reuse_factor_pool:
+        reused_pool = _load_and_validate_reused_factor_pool(art_dir / "factor_pool.pkl")
 
     splits_cfg = data_cfg["splits"]
     train_start = dt.date.fromisoformat(str(splits_cfg["train_start"]))
@@ -499,61 +537,76 @@ def run_pipeline(
     # ------------------------------------------------------------------
     # Stage 3: AlphaGen PPO RL Factor Mining (Strictly on Train)
     # ------------------------------------------------------------------
-    tr_panel = panel.filter(pl.col("date").is_in(tv_fold.train_dates)).sort(["date", "code"])
-    va_panel = panel.filter(pl.col("date").is_in(tv_fold.val_dates)).sort(["date", "code"])
-
-    device = "cpu" if (force_cpu or fast_smoke or not torch.cuda.is_available()) else "cuda"
-    tr_tensors, tr_dates_t, _ = polars_to_panel_tensors(
-        tr_panel, [*base_cols, "label"], device=device, dtype=torch.float32
-    )
-    tr_label_t = tr_tensors.pop("label")
-
-    va_tensors, va_dates_t, _ = polars_to_panel_tensors(
-        va_panel, [*base_cols, "label"], device=device, dtype=torch.float32
-    )
-    va_label_t = va_tensors.pop("label")
-
-    rl_cfg = copy.deepcopy(factors_cfg.get("rl_mining", {}))
-    ppo_rl_cfg = dict(rl_cfg.get("ppo", {}))
-    if fast_smoke:
-        pool_cap = 4
-        total_updates = 2
-        batch_ep = 4
-    elif profile == "mvp":
-        pool_cap = int(rl_cfg.get("mvp_pool_capacity", 10))
-        total_updates = int(ppo_rl_cfg.get("total_updates_mvp", 40))
-        batch_ep = int(ppo_rl_cfg.get("batch_episodes", 32))
+    if reuse_factor_pool:
+        assert reused_pool is not None
+        pool_cpu = reused_pool
+        reused_pool = None
+        mining_history: dict[str, Any] = {
+            "reused_factor_pool": True,
+            "n_trials": int(pool_cpu.n_trials),
+        }
+        pool_cpu.to_polars().write_parquet(rep_dir / "factor_pool_val.parquet")
     else:
-        pool_cap = int(rl_cfg.get("pool_capacity", 12))
-        total_updates = int(ppo_rl_cfg.get("total_updates_full", 120))
-        batch_ep = int(ppo_rl_cfg.get("batch_episodes", 32))
+        tr_panel = panel.filter(pl.col("date").is_in(tv_fold.train_dates)).sort(["date", "code"])
+        va_panel = panel.filter(pl.col("date").is_in(tv_fold.val_dates)).sort(["date", "code"])
 
-    mining_cfg: dict[str, Any] = {
-        **rl_cfg,
-        "pool_capacity": pool_cap,
-        "ppo": {
-            **ppo_rl_cfg,
-            "total_updates": total_updates,
-            "batch_episodes": batch_ep,
-        },
-    }
+        device = "cpu" if (force_cpu or fast_smoke or not torch.cuda.is_available()) else "cuda"
+        tr_tensors, tr_dates_t, _ = polars_to_panel_tensors(
+            tr_panel, [*base_cols, "label"], device=device, dtype=torch.float32
+        )
+        tr_label_t = tr_tensors.pop("label")
 
-    pool, mining_history = mine_factors(
-        train_features=tr_tensors,
-        train_label=tr_label_t,
-        val_features=va_tensors,
-        val_label=va_label_t,
-        train_dates=tr_dates_t,
-        val_dates=va_dates_t,
-        cfg=mining_cfg,
-        seed=seed,
-        device=device,
-    )
+        va_tensors, va_dates_t, _ = polars_to_panel_tensors(
+            va_panel, [*base_cols, "label"], device=device, dtype=torch.float32
+        )
+        va_label_t = va_tensors.pop("label")
 
-    pool_cpu = _prepare_pool_for_pickle(pool)
-    with (art_dir / "factor_pool.pkl").open("wb") as fh:
-        pickle.dump(pool_cpu, fh)
-    pool_cpu.to_polars().write_parquet(rep_dir / "factor_pool_val.parquet")
+        rl_cfg = copy.deepcopy(factors_cfg.get("rl_mining", {}))
+        ppo_rl_cfg = dict(rl_cfg.get("ppo", {}))
+        if fast_smoke:
+            pool_cap = 4
+            total_updates = 2
+            batch_ep = 4
+        elif profile == "mvp":
+            pool_cap = int(rl_cfg.get("mvp_pool_capacity", 10))
+            total_updates = int(ppo_rl_cfg.get("total_updates_mvp", 40))
+            batch_ep = int(ppo_rl_cfg.get("batch_episodes", 32))
+        else:
+            pool_cap = int(rl_cfg.get("pool_capacity", 12))
+            total_updates = int(ppo_rl_cfg.get("total_updates_full", 120))
+            batch_ep = int(ppo_rl_cfg.get("batch_episodes", 32))
+
+        mining_cfg: dict[str, Any] = {
+            **rl_cfg,
+            "pool_capacity": pool_cap,
+            "ppo": {
+                **ppo_rl_cfg,
+                "total_updates": total_updates,
+                "batch_episodes": batch_ep,
+            },
+        }
+
+        pool, mining_history = mine_factors(
+            train_features=tr_tensors,
+            train_label=tr_label_t,
+            val_features=va_tensors,
+            val_label=va_label_t,
+            train_dates=tr_dates_t,
+            val_dates=va_dates_t,
+            cfg=mining_cfg,
+            seed=seed,
+            device=device,
+        )
+
+        pool_cpu = _prepare_pool_for_pickle(pool)
+        with (art_dir / "factor_pool.pkl").open("wb") as fh:
+            pickle.dump(pool_cpu, fh)
+        pool_cpu.to_polars().write_parquet(rep_dir / "factor_pool_val.parquet")
+        del tr_panel, va_panel, tr_tensors, tr_label_t, va_tensors, va_label_t, pool
+
+    gc.collect()
+    if torch.cuda.is_available():
+        torch.cuda.empty_cache()
 
     # ------------------------------------------------------------------
     # Stage 4: Multi-Model Ablation (`allow_test=False`) & Frozen Models
@@ -562,6 +615,7 @@ def run_pipeline(
     rl_cols = [c for c in rl_feats_df.columns if c not in ("date", "code")]
     if rl_cols:
         panel = panel.join(rl_feats_df, on=["date", "code"], how="left")
+    del rl_feats_df
 
     all_feature_cols = list(dict.fromkeys(base_cols + min5_feature_cols + rl_cols))
     base_model_cols = list(dict.fromkeys(base_cols + min5_feature_cols))
@@ -583,7 +637,7 @@ def run_pipeline(
     elif force_cpu:
         models_run_cfg.setdefault("gru", {})["use_cuda"] = False
 
-    _, val_ablation_df = run_ablation_study(
+    ablation_preds_df, val_ablation_df = run_ablation_study(
         panel_df=panel,
         base_feature_cols=base_model_cols,
         rl_feature_cols=rl_cols,
@@ -594,6 +648,10 @@ def run_pipeline(
         eval_test=False,
     )
     val_ablation_df.write_csv(rep_dir / "ablation_val.csv")
+    del ablation_preds_df
+    gc.collect()
+    if torch.cuda.is_available():
+        torch.cuda.empty_cache()
 
     # Fit frozen production models strictly on (tv_fold.train_dates, tv_fold.val_dates)
     tr_df = panel.filter(pl.col("date").is_in(tv_fold.train_dates)).sort(["date", "code"])
@@ -654,6 +712,10 @@ def run_pipeline(
     ).fit_panel(panel, all_feature_cols, "label", tv_fold.train_dates, tv_fold.val_dates)
     val_gru_raw = base_rl_gru.predict_panel(panel, all_feature_cols, tv_fold.val_dates)
     val_gru_df = _join_label_and_pack(val_gru_raw, va_df, "base_rl_gru", "val", "label")
+    del X_tr_base, X_va_base, X_tr_all, X_va_all, y_tr, y_va, tr_df, panel
+    gc.collect()
+    if torch.cuda.is_available():
+        torch.cuda.empty_cache()
 
     ensemble = ICWeightedEnsemble(model_names=("ridge", "lgbm", "gru")).fit(
         {"ridge": val_ridge_all_df, "lgbm": val_lgbm_df, "gru": val_gru_df},
@@ -867,6 +929,8 @@ def run_pipeline(
         "seed": int(seed),
         "generated_at_utc": dt.datetime.now(dt.timezone.utc).isoformat(),
     }
+    if reuse_factor_pool:
+        manifest["reused_factor_pool"] = True
     (art_dir / "pipeline_manifest.json").write_text(
         json.dumps(manifest, indent=2, ensure_ascii=False),
         encoding="utf-8",
@@ -886,6 +950,11 @@ def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
     parser.add_argument("--reports-dir", type=str, default=None)
     parser.add_argument("--skip-akshare", action="store_true")
     parser.add_argument("--cpu", action="store_true", help="Force CPU execution.")
+    parser.add_argument(
+        "--reuse-factor-pool",
+        action="store_true",
+        help="Reuse frozen artifacts/factor_pool.pkl (skip Stage 3 RL mining; enforces zero test_ic).",
+    )
     return parser.parse_args(argv)
 
 
@@ -900,6 +969,7 @@ def main(argv: list[str] | None = None) -> None:
         reports_dir=Path(args.reports_dir) if args.reports_dir else None,
         skip_akshare=args.skip_akshare,
         force_cpu=args.cpu,
+        reuse_factor_pool=args.reuse_factor_pool,
     )
     print(json.dumps(manifest, indent=2, ensure_ascii=False))
 

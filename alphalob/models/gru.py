@@ -9,9 +9,7 @@ from collections.abc import Sequence
 import numpy as np
 import polars as pl
 import torch
-from numpy.lib.stride_tricks import sliding_window_view
 from torch import nn
-from torch.utils.data import DataLoader, TensorDataset
 
 from alphalob.models.ridge import _mean_daily_rankic
 from alphalob.models.splits import _normalize_date
@@ -119,24 +117,27 @@ class GRUAlphaModel:
         train_dates_set: set[dt.date],
     ) -> None:
         """Fit per-feature median imputation and (mean, std) STRICTLY on train_dates rows."""
-        train_df = panel_df.filter(pl.col("date").is_in(list(train_dates_set)))
+        train_df = panel_df.filter(pl.col("date").is_in(sorted(train_dates_set)))
         if train_df.height == 0:
             raise ValueError("No training rows found for GRUAlphaModel normalizer fit.")
 
-        X_tr = train_df.select(list(feature_cols)).to_numpy().astype(np.float64, copy=True)
-        X_tr[~np.isfinite(X_tr)] = np.nan
-
-        n_features = X_tr.shape[1]
+        n_features = len(feature_cols)
         impute = np.zeros(n_features, dtype=np.float64)
-        for j in range(n_features):
-            col = X_tr[:, j]
-            finite = col[np.isfinite(col)]
-            impute[j] = float(np.median(finite)) if finite.size > 0 else 0.0
+        mean = np.zeros(n_features, dtype=np.float64)
+        std = np.ones(n_features, dtype=np.float64)
 
-        X_imp = np.where(np.isnan(X_tr), impute[np.newaxis, :], X_tr)
-        mean = np.mean(X_imp, axis=0)
-        std = np.std(X_imp, axis=0)
-        std = np.where(std < 1e-12, 1.0, std)
+        # Process column-by-column so peak RAM stays O(N) instead of O(N * F)
+        for j, col_name in enumerate(feature_cols):
+            col = train_df[col_name].cast(pl.Float64).to_numpy().astype(np.float64, copy=True)
+            finite_mask = np.isfinite(col)
+            finite = col[finite_mask]
+            imp_val = float(np.median(finite)) if finite.size > 0 else 0.0
+            impute[j] = imp_val
+            if not np.all(finite_mask):
+                col[~finite_mask] = imp_val
+            mean[j] = float(np.mean(col))
+            col_std = float(np.std(col))
+            std[j] = col_std if col_std >= 1e-12 else 1.0
 
         self.feature_cols_ = list(feature_cols)
         self.impute_values_ = impute
@@ -148,30 +149,48 @@ class GRUAlphaModel:
         """Apply frozen train-fitted imputation and z-score normalization."""
         if self.impute_values_ is None or self.mean_ is None or self.std_ is None:
             raise RuntimeError("Normalizer not fitted.")
-        arr = X.astype(np.float64, copy=True)
-        arr[~np.isfinite(arr)] = np.nan
-        arr = np.where(np.isnan(arr), self.impute_values_[np.newaxis, :], arr)
-        normed = (arr - self.mean_[np.newaxis, :]) / self.std_[np.newaxis, :]
-        return normed.astype(np.float32, copy=False)
+        out = np.empty(X.shape, dtype=np.float32)
+        for j in range(X.shape[1]):
+            col = X[:, j].astype(np.float64, copy=True)
+            bad = ~np.isfinite(col)
+            if np.any(bad):
+                col[bad] = self.impute_values_[j]
+            col -= self.mean_[j]
+            col /= self.std_[j]
+            out[:, j] = col.astype(np.float32, copy=False)
+        return out
 
-    def _build_causal_sequences(
+    def _build_causal_sequence_index(
         self,
         panel_df: pl.DataFrame,
         feature_cols: Sequence[str],
         target_dates: set[dt.date],
         label_col: str | None = None,
         require_label: bool = False,
-    ) -> tuple[np.ndarray, np.ndarray | None, list[dt.date], list[str]]:
-        """Build strictly causal per-stock sequences `(N, seq_len, F)` using ONLY dates <= t."""
+    ) -> tuple[np.ndarray, np.ndarray, np.ndarray | None, list[dt.date], list[str]]:
+        """Build a compact 2D zero-padded array `flat_x` and 1D sample `end_indices`.
+
+        Avoids materializing a full `(N_samples, seq_len, n_features)` 3D tensor in RAM.
+        Each stock's normalized rows are preceded by `seq_len - 1` zero-padding rows so
+        that sliding windows gathered via:
+            `offsets = np.arange(-seq_len + 1, 1, dtype=np.int64)`
+            `batch_windows = flat_x[batch_end_idx[:, None] + offsets[None, :]]`
+        NEVER bleed across stock boundaries and use strictly causal dates `<= t`.
+        """
+        if self.impute_values_ is None or self.mean_ is None or self.std_ is None:
+            raise RuntimeError("Normalizer not fitted.")
+
         n_features = len(feature_cols)
         if not target_dates or panel_df.height == 0:
-            empty_x = np.empty((0, self.seq_len, n_features), dtype=np.float32)
+            empty_flat = np.empty((0, n_features), dtype=np.float32)
+            empty_idx = np.empty((0,), dtype=np.int64)
             empty_y = np.empty((0,), dtype=np.float32) if label_col is not None else None
-            return empty_x, empty_y, [], []
+            return empty_flat, empty_idx, empty_y, [], []
 
         max_target_date = max(target_dates)
         select_cols = ["date", "code", *feature_cols]
-        if label_col is not None and label_col in panel_df.columns:
+        has_label = label_col is not None and label_col in panel_df.columns
+        if has_label and label_col not in select_cols:
             select_cols.append(label_col)
 
         # Restrict panel strictly to <= max_target_date and sort deterministically by (code, date)
@@ -181,92 +200,141 @@ class GRUAlphaModel:
             .sort(["code", "date"])
         )
         if sub.height == 0:
-            empty_x = np.empty((0, self.seq_len, n_features), dtype=np.float32)
+            empty_flat = np.empty((0, n_features), dtype=np.float32)
+            empty_idx = np.empty((0,), dtype=np.int64)
             empty_y = np.empty((0,), dtype=np.float32) if label_col is not None else None
-            return empty_x, empty_y, [], []
+            return empty_flat, empty_idx, empty_y, [], []
 
-        dates_list: list[dt.date] = sub["date"].to_list()
-        codes_list: list[str] = sub["code"].to_list()
-        X_raw = sub.select(list(feature_cols)).to_numpy()
-        X_norm = self._normalize_features(X_raw)
-
-        has_label = label_col is not None and label_col in sub.columns
+        in_target = sub["date"].is_in(sorted(target_dates)).to_numpy()
         y_all = (
-            sub[label_col].to_numpy().astype(np.float64, copy=False) if has_label else None
+            sub[label_col].cast(pl.Float64).to_numpy().astype(np.float64, copy=False)
+            if has_label and label_col is not None
+            else None
         )
+        if require_label and y_all is not None:
+            sel_mask = in_target & np.isfinite(y_all)
+        else:
+            sel_mask = in_target
 
-        # Identify contiguous slices per stock (already sorted by code, date)
-        n_rows = len(codes_list)
-        boundaries: list[tuple[int, int]] = []
-        start = 0
-        for i in range(1, n_rows):
-            if codes_list[i] != codes_list[start]:
-                boundaries.append((start, i))
-                start = i
-        boundaries.append((start, n_rows))
-
-        seq_chunks: list[np.ndarray] = []
-        y_chunks: list[np.ndarray] = []
-        out_dates: list[dt.date] = []
-        out_codes: list[str] = []
-        L = self.seq_len
-
-        for s, e in boundaries:
-            stock_dates = dates_list[s:e]
-            stock_code = codes_list[s]
-            T = e - s
-
-            selected_k: list[int] = []
-            for k, d in enumerate(stock_dates):
-                if d not in target_dates:
-                    continue
-                if require_label and y_all is not None and not np.isfinite(y_all[s + k]):
-                    continue
-                selected_k.append(k)
-
-            if not selected_k:
-                continue
-
-            # Left-pad with zeros (= training mean after z-score); window k uses strictly <= k
-            padded = np.zeros((L - 1 + T, n_features), dtype=np.float32)
-            padded[L - 1 :, :] = X_norm[s:e, :]
-
-            if L == 1:
-                windows = X_norm[s:e, :][:, np.newaxis, :]
-            else:
-                # sliding_window_view on axis=0 -> shape (T, F, L) -> transpose to (T, L, F)
-                windows = np.transpose(
-                    sliding_window_view(padded, window_shape=L, axis=0),
-                    (0, 2, 1),
-                )
-
-            sel_arr = np.asarray(selected_k, dtype=np.intp)
-            seq_chunks.append(np.ascontiguousarray(windows[sel_arr], dtype=np.float32))
-            if y_all is not None:
-                y_chunks.append(y_all[s + sel_arr].astype(np.float32, copy=False))
-            for k in selected_k:
-                out_dates.append(stock_dates[k])
-                out_codes.append(stock_code)
-
-        if not seq_chunks:
-            empty_x = np.empty((0, L, n_features), dtype=np.float32)
+        sel_positions = np.flatnonzero(sel_mask).astype(np.int64, copy=False)
+        if sel_positions.size == 0:
+            empty_flat = np.empty((0, n_features), dtype=np.float32)
+            empty_idx = np.empty((0,), dtype=np.int64)
             empty_y = np.empty((0,), dtype=np.float32) if has_label else None
-            return empty_x, empty_y, [], []
+            return empty_flat, empty_idx, empty_y, [], []
 
-        X_seq = np.concatenate(seq_chunks, axis=0)
-        y_seq = np.concatenate(y_chunks, axis=0) if has_label else None
+        # Contiguous stock boundaries via Polars run-length encoding (sorted by code, date)
+        code_rle = sub["code"].rle()
+        lengths = code_rle.struct.field("len").to_numpy().astype(np.int64)
+        starts = np.empty_like(lengths)
+        starts[0] = 0
+        if lengths.size > 1:
+            np.cumsum(lengths[:-1], out=starts[1:])
+        ends = starts + lengths
+
+        sel_lo = np.searchsorted(sel_positions, starts, side="left")
+        sel_hi = np.searchsorted(sel_positions, ends, side="left")
+
+        pad = self.seq_len - 1
+        end_idx_chunks: list[np.ndarray] = []
+        copy_spans: list[tuple[int, int, int, int]] = []
+        base = 0
+
+        for m in range(len(starts)):
+            lo = int(sel_lo[m])
+            hi = int(sel_hi[m])
+            if lo == hi:
+                continue
+            s_pos = sel_positions[lo:hi]
+            first_sel = int(s_pos[0])
+            last_sel = int(s_pos[-1])
+            # Keep only the exact causal lookback needed for this stock's selected rows
+            win_start = max(int(starts[m]), first_sel - pad)
+            win_end = last_sel + 1
+            chunk_len = win_end - win_start
+
+            dest_start = base + pad
+            dest_end = dest_start + chunk_len
+            copy_spans.append((win_start, win_end, dest_start, dest_end))
+            end_idx_chunks.append(dest_start + (s_pos - win_start))
+            base = dest_end
+
+        total_flat_rows = base
+        flat_x = np.zeros((total_flat_rows, n_features), dtype=np.float32)
+
+        # Normalize & populate flat_x column-by-column so peak temp RAM is O(N_rows)
+        for j, col_name in enumerate(feature_cols):
+            col = sub[col_name].cast(pl.Float64).to_numpy().astype(np.float64, copy=True)
+            bad = ~np.isfinite(col)
+            if np.any(bad):
+                col[bad] = self.impute_values_[j]
+            col -= self.mean_[j]
+            col /= self.std_[j]
+            col_f32 = col.astype(np.float32, copy=False)
+            for s0, s1, d0, d1 in copy_spans:
+                flat_x[d0:d1, j] = col_f32[s0:s1]
+
+        end_indices = np.concatenate(end_idx_chunks, axis=0).astype(np.int64, copy=False)
+        y_seq = (
+            y_all[sel_positions].astype(np.float32, copy=False)
+            if (has_label and y_all is not None)
+            else None
+        )
+        sel_meta = sub.select(["date", "code"]).filter(pl.Series(sel_mask))
+        out_dates: list[dt.date] = sel_meta["date"].to_list()
+        out_codes: list[str] = sel_meta["code"].to_list()
+        return flat_x, end_indices, y_seq, out_dates, out_codes
+
+    def _build_causal_sequences(
+        self,
+        panel_df: pl.DataFrame,
+        feature_cols: Sequence[str],
+        target_dates: set[dt.date],
+        label_col: str | None = None,
+        require_label: bool = False,
+    ) -> tuple[np.ndarray, np.ndarray | None, list[dt.date], list[str]]:
+        """Materialize causal `(N, seq_len, F)` windows from the compact 2D sequence index.
+
+        Note: `fit_panel` and `predict_panel` do NOT call this method; they gather one
+        mini-batch at a time from `_build_causal_sequence_index` to avoid full 3D RAM
+        explosion. Retained for small-scale diagnostics and compatibility tests.
+        """
+        flat_x, end_indices, y_seq, out_dates, out_codes = self._build_causal_sequence_index(
+            panel_df,
+            feature_cols=feature_cols,
+            target_dates=target_dates,
+            label_col=label_col,
+            require_label=require_label,
+        )
+        n_features = len(feature_cols)
+        if len(end_indices) == 0:
+            empty_x = np.empty((0, self.seq_len, n_features), dtype=np.float32)
+            return empty_x, y_seq, out_dates, out_codes
+        offsets = np.arange(-self.seq_len + 1, 1, dtype=np.int64)
+        X_seq = np.ascontiguousarray(
+            flat_x[end_indices[:, None] + offsets[None, :]],
+            dtype=np.float32,
+        )
         return X_seq, y_seq, out_dates, out_codes
 
-    def _predict_sequences(self, X_seq: np.ndarray) -> np.ndarray:
-        """Run batched inference on prebuilt sequence array."""
+    def _predict_from_index(
+        self,
+        flat_x: np.ndarray,
+        end_indices: np.ndarray,
+    ) -> np.ndarray:
+        """Run batched inference gathering only one `(B, seq_len, F)` mini-batch at a time."""
         assert self.model_ is not None
-        if len(X_seq) == 0:
+        n_samples = len(end_indices)
+        if n_samples == 0:
             return np.empty(0, dtype=np.float64)
+        offsets = np.arange(-self.seq_len + 1, 1, dtype=np.int64)
         self.model_.eval()
         preds: list[np.ndarray] = []
         with torch.no_grad():
-            for i in range(0, len(X_seq), self.batch_size):
-                batch_x = torch.from_numpy(X_seq[i : i + self.batch_size]).to(self.device_)
+            for i in range(0, n_samples, self.batch_size):
+                batch_end = end_indices[i : i + self.batch_size]
+                batch_win = flat_x[batch_end[:, None] + offsets[None, :]]
+                batch_x = torch.from_numpy(batch_win).to(self.device_)
                 out = self.model_(batch_x).detach().cpu().numpy().astype(np.float64)
                 preds.append(out)
         return np.concatenate(preds, axis=0)
@@ -290,22 +358,22 @@ class GRUAlphaModel:
         # 1. Fit feature normalization STRICTLY on train_dates
         self._fit_normalizer(panel_df, feature_cols, tr_dates_set)
 
-        # 2. Build strictly causal sequences for train (panel restricted to <= max(train_dates))
+        # 2. Build compact 2D causal index for train (panel restricted to <= max(train_dates))
         max_tr_date = max(tr_dates_set)
         train_panel = panel_df.filter(pl.col("date") <= max_tr_date)
-        X_tr, y_tr, _, _ = self._build_causal_sequences(
+        tr_flat_x, tr_end_indices, y_tr, _, _ = self._build_causal_sequence_index(
             train_panel,
             feature_cols=feature_cols,
             target_dates=tr_dates_set,
             label_col=label_col,
             require_label=True,
         )
-        if y_tr is None or len(X_tr) == 0:
+        if y_tr is None or len(tr_end_indices) == 0:
             raise ValueError("No valid training sequences available for GRUAlphaModel.")
 
-        # 3. Build strictly causal sequences for validation
+        # 3. Build compact 2D causal index for validation
         if va_dates_set:
-            X_va, y_va, va_out_dates, _ = self._build_causal_sequences(
+            va_flat_x, va_end_indices, y_va, va_out_dates, _ = self._build_causal_sequence_index(
                 panel_df,
                 feature_cols=feature_cols,
                 target_dates=va_dates_set,
@@ -313,7 +381,8 @@ class GRUAlphaModel:
                 require_label=True,
             )
         else:
-            X_va = np.empty((0, self.seq_len, len(feature_cols)), dtype=np.float32)
+            va_flat_x = np.empty((0, len(feature_cols)), dtype=np.float32)
+            va_end_indices = np.empty((0,), dtype=np.int64)
             y_va = np.empty((0,), dtype=np.float32)
             va_out_dates = []
 
@@ -334,15 +403,10 @@ class GRUAlphaModel:
         )
         criterion = nn.MSELoss()
 
-        train_dataset = TensorDataset(torch.from_numpy(X_tr), torch.from_numpy(y_tr))
+        n_train = len(tr_end_indices)
+        offsets = np.arange(-self.seq_len + 1, 1, dtype=np.int64)
         loader_gen = torch.Generator()
         loader_gen.manual_seed(self.seed)
-        train_loader = DataLoader(
-            train_dataset,
-            batch_size=self.batch_size,
-            shuffle=True,
-            generator=loader_gen,
-        )
 
         best_state = {k: v.detach().cpu().clone() for k, v in model.state_dict().items()}
         best_metric = -np.inf
@@ -352,15 +416,19 @@ class GRUAlphaModel:
         no_improve = 0
         self.history_ = []
 
-        has_val = y_va is not None and len(X_va) > 0
+        has_val = y_va is not None and len(va_end_indices) > 0
 
         for epoch in range(1, self.max_epochs + 1):
             model.train()
+            perm = torch.randperm(n_train, generator=loader_gen).numpy()
             epoch_loss_sum = 0.0
             epoch_count = 0
-            for bx, by in train_loader:
-                bx = bx.to(self.device_)
-                by = by.to(self.device_)
+            for start_i in range(0, n_train, self.batch_size):
+                batch_pos = perm[start_i : start_i + self.batch_size]
+                batch_end = tr_end_indices[batch_pos]
+                batch_win = tr_flat_x[batch_end[:, None] + offsets[None, :]]
+                bx = torch.from_numpy(batch_win).to(self.device_)
+                by = torch.from_numpy(y_tr[batch_pos]).to(self.device_)
                 optimizer.zero_grad()
                 out = model(bx)
                 loss = criterion(out, by)
@@ -374,7 +442,7 @@ class GRUAlphaModel:
             train_mse = epoch_loss_sum / max(epoch_count, 1)
 
             if has_val and y_va is not None:
-                val_preds = self._predict_sequences(X_va)
+                val_preds = self._predict_from_index(va_flat_x, va_end_indices)
                 y_va_f64 = y_va.astype(np.float64, copy=False)
                 val_mse = float(np.mean((val_preds - y_va_f64) ** 2))
                 val_ic = _mean_daily_rankic(val_preds, y_va_f64, va_out_dates)
@@ -428,7 +496,7 @@ class GRUAlphaModel:
             )
 
         target_set = {_normalize_date(d) for d in target_dates}
-        X_seq, _, out_dates, out_codes = self._build_causal_sequences(
+        flat_x, end_indices, _, out_dates, out_codes = self._build_causal_sequence_index(
             panel_df,
             feature_cols=feature_cols,
             target_dates=target_set,
@@ -436,12 +504,12 @@ class GRUAlphaModel:
             require_label=False,
         )
 
-        if len(X_seq) == 0:
+        if len(end_indices) == 0:
             return pl.DataFrame(
                 schema={"date": pl.Date, "code": pl.Utf8, "pred": pl.Float64}
             )
 
-        preds = self._predict_sequences(X_seq)
+        preds = self._predict_from_index(flat_x, end_indices)
         return (
             pl.DataFrame(
                 {
