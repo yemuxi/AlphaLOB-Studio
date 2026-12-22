@@ -9,6 +9,7 @@ from __future__ import annotations
 import argparse
 import datetime as dt
 import logging
+import socket
 import sys
 import time
 from pathlib import Path
@@ -49,16 +50,27 @@ def rs_to_polars(rs) -> pl.DataFrame:
     return pl.DataFrame(rows, schema=rs.fields, orient="row")
 
 
-def relogin_baostock(logger: logging.Logger) -> None:
-    try:
-        bs.logout()
-    except Exception:
-        pass
-    time.sleep(2.0)
-    lg = bs.login()
-    if lg.error_code != "0":
-        raise RuntimeError(f"BaoStock re-login failed: {lg.error_msg}")
-    logger.info("Re-logged in to BaoStock successfully.")
+def relogin_baostock(logger: logging.Logger, max_retries: int = 20) -> None:
+    backoffs = [5.0, 15.0, 30.0, 60.0, 60.0, 60.0]
+    last_err = ""
+    for idx in range(max_retries):
+        try:
+            bs.logout()
+        except Exception:
+            pass
+        wait_s = backoffs[min(idx, len(backoffs) - 1)]
+        logger.info("Sleeping %.0fs before BaoStock login (attempt %d/%d) ...", wait_s, idx + 1, max_retries)
+        time.sleep(wait_s)
+        try:
+            lg = bs.login()
+            if lg.error_code == "0":
+                logger.info("Logged in to BaoStock successfully.")
+                return
+            last_err = f"{lg.error_code}: {lg.error_msg}"
+        except Exception as exc:
+            last_err = str(exc)
+        logger.warning("BaoStock login attempt %d/%d failed: %s", idx + 1, max_retries, last_err)
+    raise RuntimeError(f"BaoStock login failed after {max_retries} attempts: {last_err}")
 
 
 def is_valid_nonempty_parquet(path: Path) -> bool:
@@ -269,11 +281,13 @@ def main() -> None:
     raw_dir = PROJECT_ROOT / cfg["raw_dir"]
     raw_dir.mkdir(parents=True, exist_ok=True)
     logger = setup_logger(PROJECT_ROOT / "logs" / "download_ashare.log")
+    socket.setdefaulttimeout(30.0)
 
     logger.info("Starting BaoStock download (profile=%s) ...", args.profile)
     lg = bs.login()
     if lg.error_code != "0":
-        raise RuntimeError(f"BaoStock login failed: {lg.error_msg}")
+        logger.warning("Initial BaoStock login failed (%s); entering resilient retry loop ...", lg.error_msg)
+        relogin_baostock(logger, max_retries=25)
 
     try:
         prof = cfg[args.profile]

@@ -1,7 +1,7 @@
 # PROGRESS.md — AlphaLOB-Studio Task State Machine
 
-> **Status**: `GOAL_COMPLETE (ALL WAVES 0–5 & FINAL AUDIT PASS)` at `2026-12-19 10:18 +08:00`
-> **Last Verified Code Baseline (Wave 0–Wave 4)**: `ab198bb` (`master`)
+> **Status**: `RUNNING_FULL_CSI800_PIPELINE` at `2026-12-23 00:34 +08:00`
+> **Last Verified Code Baseline (Weekly 5-Day Rebalance + Val-Only Kappa Search)**: `89e0318` (`main`, 292 passed)
 > **Architecture Constitution**: `AGENTS.md` & frozen `alphalob/schema.py`.
 > **Quota-Safe Checkpointing**: Coordinator checkpoints `PROGRESS.md` + git commits at every Builder/Verifier milestone.
 
@@ -14,7 +14,7 @@ Status Legend: `PENDING` | `BUILDING` | `PAUSED_WIP` | `READY_FOR_VERIFY` | `VER
 | Script | Status | Disk Progress | Notes |
 |---|---|---|---|
 | `scripts/download_crypto.py` | **DONE** | **10/10 dates** BTCUSDT `aggTrades` (~18M rows) & `bookDepth` (288k rows) in `data/raw/crypto/` (`2024-12-01..10`; test lock `12-08..10`) | Complete (`logs/download_crypto.log`) |
-| `scripts/download_ashare.py --profile mvp` | **MVP_READY (Resumable)** | Constituents (`18,399` rows), industry (`5,565` rows), indices DONE; **657/657** historical HS300 daily stocks **100% DONE** (`failed=0`); **49/200** ZZ500 5-min stocks (`2022–2025`) cached on disk | Resume full 200 min5 later via `.venv\Scripts\python scripts\download_ashare.py --profile mvp` |
+| `scripts/download_ashare.py --profile full --skip-min5` | **DONE** | Constituents (`18,399` rows), industry (`5,565` rows), indices DONE; **1,553/1,553** historical CSI 800 (`hs300+zz500`) daily stocks **100% DONE** (`failed=0`); **49** ZZ500 5-min stocks cached | Complete (`logs/download_ashare.log`) |
 
 ---
 
