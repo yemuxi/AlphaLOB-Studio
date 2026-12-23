@@ -1,0 +1,155 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1200 360" width="1200" height="360" role="img" aria-label="AlphaLOB-Studio Why, Architecture, and Verified Impact">
+  <defs>
+    <linearGradient id="archBg" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#080F1D" />
+      <stop offset="100%" stop-color="#0C1628" />
+    </linearGradient>
+    <style><![CDATA[
+      @keyframes dashMarch {
+        0% { stroke-dashoffset: 24; }
+        100% { stroke-dashoffset: 0; }
+      }
+      .flow-line {
+        stroke-dasharray: 6 6;
+        animation: dashMarch 1.4s linear infinite;
+      }
+    ]]></style>
+  </defs>
+
+  <rect x="1.5" y="1.5" width="1197" height="357" rx="16" fill="url(#archBg)" stroke="#1E293B" stroke-width="1.5" />
+
+  <!-- Top Section Header -->
+  <text x="28" y="34" fill="#F8FAFC" font-size="15.5" font-weight="800" letter-spacing="0.6"
+        font-family="Segoe UI, -apple-system, BlinkMacSystemFont, PingFang SC, Microsoft YaHei, sans-serif">WHY WE BUILT IT  →  HOW WE ENGINEERED IT  →  VERIFIED IMPACT</text>
+  <text x="1172" y="34" text-anchor="end" fill="#64748B" font-size="11"
+        font-family="JetBrains Mono, Consolas, monospace">End-to-End Anti-Leakage Quantitative Architecture</text>
+
+  <!-- Column Header Pills -->
+  <rect x="28" y="50" width="312" height="26" rx="6" fill="#2A121D" stroke="#F43F5E" stroke-opacity="0.45" stroke-width="1" />
+  <text x="184" y="67" text-anchor="middle" fill="#FDA4AF" font-size="11" font-weight="700" letter-spacing="0.8"
+        font-family="JetBrains Mono, Consolas, monospace">01 · PROBLEM (WHY)</text>
+
+  <rect x="400" y="50" width="388" height="26" rx="6" fill="#0F203D" stroke="#38BDF8" stroke-opacity="0.45" stroke-width="1" />
+  <text x="594" y="67" text-anchor="middle" fill="#7DD3FC" font-size="11" font-weight="700" letter-spacing="0.8"
+        font-family="JetBrains Mono, Consolas, monospace">02 · ARCHITECTURE (HOW)</text>
+
+  <rect x="848" y="50" width="324" height="26" rx="6" fill="#072B24" stroke="#10B981" stroke-opacity="0.55" stroke-width="1" />
+  <text x="1010" y="67" text-anchor="middle" fill="#6EE7B7" font-size="11" font-weight="700" letter-spacing="0.8"
+        font-family="JetBrains Mono, Consolas, monospace">03 · VERIFIED IMPACT (REPORTS)</text>
+
+  
+    <!-- Row 1: DATA &amp; ANTI-LEAKAGE -->
+    <!-- Col 1: Why -->
+    <rect x="28" y="90" width="312" height="76" rx="10" fill="#111A2E" stroke="#334155" stroke-width="1.1" />
+    <rect x="28" y="90" width="4" height="76" rx="2" fill="#F43F5E" />
+    <text x="44" y="110" fill="#FB7185" font-size="9.5" font-weight="700" letter-spacing="0.9"
+          font-family="JetBrains Mono, Consolas, monospace">DATA &amp; ANTI-LEAKAGE</text>
+    <text x="44" y="131" fill="#F8FAFC" font-size="13.5" font-weight="700"
+          font-family="Segoe UI, -apple-system, BlinkMacSystemFont, PingFang SC, Microsoft YaHei, sans-serif">Retail Backtest Traps</text>
+    <text x="44" y="150" fill="#94A3B8" font-size="10.8"
+          font-family="Segoe UI, -apple-system, BlinkMacSystemFont, PingFang SC, Microsoft YaHei, sans-serif">Forward-adj leakage, survivorship bias &amp; slow Pandas ETL</text>
+
+    <!-- Flow Arrow 1 -> 2 -->
+    <line x1="344" y1="128" x2="388" y2="128" stroke="#38BDF8" stroke-width="2" class="flow-line" style="animation-delay:0.00s" />
+    <polygon points="386,123 396,128 386,133" fill="#38BDF8" />
+
+    <!-- Col 2: How -->
+    <rect x="400" y="90" width="388" height="76" rx="10" fill="#0F1B33" stroke="#38BDF8" stroke-opacity="0.45" stroke-width="1.2" />
+    <text x="416" y="110" fill="#38BDF8" font-size="9.5" font-weight="700" letter-spacing="0.9"
+          font-family="JetBrains Mono, Consolas, monospace">ENGINEERED SOLUTION</text>
+    <text x="416" y="131" fill="#F8FAFC" font-size="13.5" font-weight="700"
+          font-family="Segoe UI, -apple-system, BlinkMacSystemFont, PingFang SC, Microsoft YaHei, sans-serif">Causal Polars ETL + PIT CSI 800 (1,553 stocks)</text>
+    <text x="416" y="150" fill="#CBD5E1" font-size="10.8"
+          font-family="Segoe UI, -apple-system, BlinkMacSystemFont, PingFang SC, Microsoft YaHei, sans-serif">Backward adj_factor · Automated Future Perturbation Gate</text>
+
+    <!-- Flow Arrow 2 -> 3 -->
+    <line x1="792" y1="128" x2="836" y2="128" stroke="#38BDF8" stroke-width="2" class="flow-line" style="animation-delay:0.15s" />
+    <polygon points="834,123 844,128 834,133" fill="#38BDF8" />
+
+    <!-- Col 3: Impact -->
+    <rect x="848" y="90" width="324" height="76" rx="10" fill="#0D1E2E" stroke="#38BDF8" stroke-opacity="0.65" stroke-width="1.3" />
+    <rect x="1168" y="90" width="4" height="76" rx="2" fill="#38BDF8" />
+    <text x="864" y="110" fill="#38BDF8" font-size="9.5" font-weight="700" letter-spacing="0.9"
+          font-family="JetBrains Mono, Consolas, monospace">VERIFIED FROM REPORTS</text>
+    <text x="864" y="132" fill="#ECFDF5" font-size="13.5" font-weight="800"
+          font-family="JetBrains Mono, Consolas, monospace">2.93x Polars Speedup · 0 Look-Ahead</text>
+    <text x="864" y="151" fill="#94A3B8" font-size="10.2"
+          font-family="Segoe UI, -apple-system, BlinkMacSystemFont, PingFang SC, Microsoft YaHei, sans-serif">Polars RSS +32.4% vs Pandas · Parity 1.8e-11</text>
+
+    <!-- Row 2: ALPHA &amp; PORTFOLIO -->
+    <!-- Col 1: Why -->
+    <rect x="28" y="178" width="312" height="76" rx="10" fill="#111A2E" stroke="#334155" stroke-width="1.1" />
+    <rect x="28" y="178" width="4" height="76" rx="2" fill="#F43F5E" />
+    <text x="44" y="198" fill="#FB7185" font-size="9.5" font-weight="700" letter-spacing="0.9"
+          font-family="JetBrains Mono, Consolas, monospace">ALPHA &amp; PORTFOLIO</text>
+    <text x="44" y="219" fill="#F8FAFC" font-size="13.5" font-weight="700"
+          font-family="Segoe UI, -apple-system, BlinkMacSystemFont, PingFang SC, Microsoft YaHei, sans-serif">Data-Snooped Alphas &amp; Cost Bleed</text>
+    <text x="44" y="238" fill="#94A3B8" font-size="10.8"
+          font-family="Segoe UI, -apple-system, BlinkMacSystemFont, PingFang SC, Microsoft YaHei, sans-serif">Overfit factors, daily turnover drag &amp; ignored market impact</text>
+
+    <!-- Flow Arrow 1 -> 2 -->
+    <line x1="344" y1="216" x2="388" y2="216" stroke="#34D399" stroke-width="2" class="flow-line" style="animation-delay:0.25s" />
+    <polygon points="386,211 396,216 386,221" fill="#34D399" />
+
+    <!-- Col 2: How -->
+    <rect x="400" y="178" width="388" height="76" rx="10" fill="#0F1B33" stroke="#34D399" stroke-opacity="0.45" stroke-width="1.2" />
+    <text x="416" y="198" fill="#34D399" font-size="9.5" font-weight="700" letter-spacing="0.9"
+          font-family="JetBrains Mono, Consolas, monospace">ENGINEERED SOLUTION</text>
+    <text x="416" y="219" fill="#F8FAFC" font-size="13.5" font-weight="700"
+          font-family="Segoe UI, -apple-system, BlinkMacSystemFont, PingFang SC, Microsoft YaHei, sans-serif">AlphaGen PPO (3,840 trials) + DSR + Purged WF</text>
+    <text x="416" y="238" fill="#CBD5E1" font-size="10.8"
+          font-family="Segoe UI, -apple-system, BlinkMacSystemFont, PingFang SC, Microsoft YaHei, sans-serif">Ridge/LGBM/GRU · 5d Weekly CVXPY (val-only κ=0.6)</text>
+
+    <!-- Flow Arrow 2 -> 3 -->
+    <line x1="792" y1="216" x2="836" y2="216" stroke="#34D399" stroke-width="2" class="flow-line" style="animation-delay:0.40s" />
+    <polygon points="834,211 844,216 834,221" fill="#34D399" />
+
+    <!-- Col 3: Impact -->
+    <rect x="848" y="178" width="324" height="76" rx="10" fill="#0D1E2E" stroke="#34D399" stroke-opacity="0.65" stroke-width="1.3" />
+    <rect x="1168" y="178" width="4" height="76" rx="2" fill="#34D399" />
+    <text x="864" y="198" fill="#34D399" font-size="9.5" font-weight="700" letter-spacing="0.9"
+          font-family="JetBrains Mono, Consolas, monospace">VERIFIED FROM REPORTS</text>
+    <text x="864" y="220" fill="#ECFDF5" font-size="13.5" font-weight="800"
+          font-family="JetBrains Mono, Consolas, monospace">RankIC 0.0737 · Net Excess +3.78%</text>
+    <text x="864" y="239" fill="#94A3B8" font-size="10.2"
+          font-family="Segoe UI, -apple-system, BlinkMacSystemFont, PingFang SC, Microsoft YaHei, sans-serif">OOS IR 0.75 · Daily Turn 2.22% · 30bps Cost</text>
+
+    <!-- Row 3: L2 LOB &amp; EXECUTION -->
+    <!-- Col 1: Why -->
+    <rect x="28" y="266" width="312" height="76" rx="10" fill="#111A2E" stroke="#334155" stroke-width="1.1" />
+    <rect x="28" y="266" width="4" height="76" rx="2" fill="#F43F5E" />
+    <text x="44" y="286" fill="#FB7185" font-size="9.5" font-weight="700" letter-spacing="0.9"
+          font-family="JetBrains Mono, Consolas, monospace">L2 LOB &amp; EXECUTION</text>
+    <text x="44" y="307" fill="#F8FAFC" font-size="13.5" font-weight="700"
+          font-family="Segoe UI, -apple-system, BlinkMacSystemFont, PingFang SC, Microsoft YaHei, sans-serif">Slow Python LOB &amp; Order Slippage</text>
+    <text x="44" y="326" fill="#94A3B8" font-size="10.8"
+          font-family="Segoe UI, -apple-system, BlinkMacSystemFont, PingFang SC, Microsoft YaHei, sans-serif">Naive fill assumptions ignoring queue priority &amp; latency</text>
+
+    <!-- Flow Arrow 1 -> 2 -->
+    <line x1="344" y1="304" x2="388" y2="304" stroke="#FBBF24" stroke-width="2" class="flow-line" style="animation-delay:0.50s" />
+    <polygon points="386,299 396,304 386,309" fill="#FBBF24" />
+
+    <!-- Col 2: How -->
+    <rect x="400" y="266" width="388" height="76" rx="10" fill="#0F1B33" stroke="#FBBF24" stroke-opacity="0.45" stroke-width="1.2" />
+    <text x="416" y="286" fill="#FBBF24" font-size="9.5" font-weight="700" letter-spacing="0.9"
+          font-family="JetBrains Mono, Consolas, monospace">ENGINEERED SOLUTION</text>
+    <text x="416" y="307" fill="#F8FAFC" font-size="13.5" font-weight="700"
+          font-family="Segoe UI, -apple-system, BlinkMacSystemFont, PingFang SC, Microsoft YaHei, sans-serif">Calibrated Hybrid L2 Sim + Numba @njit Engine</text>
+    <text x="416" y="326" fill="#CBD5E1" font-size="10.8"
+          font-family="Segoe UI, -apple-system, BlinkMacSystemFont, PingFang SC, Microsoft YaHei, sans-serif">3 Queue Models + Latency · TWAP / VWAP / A-C / RL PPO</text>
+
+    <!-- Flow Arrow 2 -> 3 -->
+    <line x1="792" y1="304" x2="836" y2="304" stroke="#FBBF24" stroke-width="2" class="flow-line" style="animation-delay:0.65s" />
+    <polygon points="834,299 844,304 834,309" fill="#FBBF24" />
+
+    <!-- Col 3: Impact -->
+    <rect x="848" y="266" width="324" height="76" rx="10" fill="#0D1E2E" stroke="#FBBF24" stroke-opacity="0.65" stroke-width="1.3" />
+    <rect x="1168" y="266" width="4" height="76" rx="2" fill="#FBBF24" />
+    <text x="864" y="286" fill="#FBBF24" font-size="9.5" font-weight="700" letter-spacing="0.9"
+          font-family="JetBrains Mono, Consolas, monospace">VERIFIED FROM REPORTS</text>
+    <text x="864" y="308" fill="#ECFDF5" font-size="13.5" font-weight="800"
+          font-family="JetBrains Mono, Consolas, monospace">24.8x (3,157 万/s) · -0.44 bps IS</text>
+    <text x="864" y="327" fill="#FBBF24" font-size="10.2"
+          font-family="Segoe UI, -apple-system, BlinkMacSystemFont, PingFang SC, Microsoft YaHei, sans-serif">simulated=true (calibrated on Binance trades &amp; bookDepth)</text>
+
+</svg>

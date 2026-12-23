@@ -1,0 +1,138 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1200 280" width="1200" height="280" role="img" aria-label="AlphaLOB-Studio Hero Banner">
+  <defs>
+    <linearGradient id="heroBg" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#070D19" />
+      <stop offset="52%" stop-color="#0B1324" />
+      <stop offset="100%" stop-color="#0D1B30" />
+    </linearGradient>
+    <radialGradient id="glowCyan" cx="76%" cy="28%" r="48%">
+      <stop offset="0%" stop-color="#38BDF8" stop-opacity="0.22" />
+      <stop offset="100%" stop-color="#38BDF8" stop-opacity="0" />
+    </radialGradient>
+    <radialGradient id="glowEmerald" cx="22%" cy="88%" r="42%">
+      <stop offset="0%" stop-color="#10B981" stop-opacity="0.18" />
+      <stop offset="100%" stop-color="#10B981" stop-opacity="0" />
+    </radialGradient>
+    <linearGradient id="titleGrad" x1="0%" y1="0%" x2="100%" y2="0%">
+      <stop offset="0%" stop-color="#F8FAFC" />
+      <stop offset="65%" stop-color="#E0F2FE" />
+      <stop offset="100%" stop-color="#38BDF8" />
+    </linearGradient>
+    <linearGradient id="alphaWave" x1="0%" y1="0%" x2="100%" y2="0%">
+      <stop offset="0%" stop-color="#10B981" stop-opacity="0.15" />
+      <stop offset="50%" stop-color="#34D399" stop-opacity="0.85" />
+      <stop offset="100%" stop-color="#38BDF8" stop-opacity="0.90" />
+    </linearGradient>
+    <linearGradient id="lobWave" x1="0%" y1="0%" x2="100%" y2="0%">
+      <stop offset="0%" stop-color="#38BDF8" stop-opacity="0.10" />
+      <stop offset="55%" stop-color="#818CF8" stop-opacity="0.75" />
+      <stop offset="100%" stop-color="#38BDF8" stop-opacity="0.25" />
+    </linearGradient>
+    <linearGradient id="askGrad" x1="0%" y1="0%" x2="100%" y2="0%">
+      <stop offset="0%" stop-color="#F43F5E" stop-opacity="0.15" />
+      <stop offset="100%" stop-color="#F43F5E" stop-opacity="0.85" />
+    </linearGradient>
+    <linearGradient id="bidGrad" x1="0%" y1="0%" x2="100%" y2="0%">
+      <stop offset="0%" stop-color="#10B981" stop-opacity="0.15" />
+      <stop offset="100%" stop-color="#10B981" stop-opacity="0.85" />
+    </linearGradient>
+    <pattern id="gridPat" width="40" height="40" patternUnits="userSpaceOnUse">
+      <path d="M 40 0 L 0 0 0 40" fill="none" stroke="#1E293B" stroke-width="0.8" stroke-opacity="0.55" />
+    </pattern>
+    <clipPath id="heroClip">
+      <rect x="2" y="2" width="1196" height="276" rx="16" />
+    </clipPath>
+    <style><![CDATA[
+      @keyframes waveFlow {
+        0% { stroke-dashoffset: 640; }
+        100% { stroke-dashoffset: 0; }
+      }
+      @keyframes waveFlowSlow {
+        0% { stroke-dashoffset: 0; }
+        100% { stroke-dashoffset: -520; }
+      }
+      @keyframes pulseRing {
+        0% { r: 4.5; opacity: 0.9; }
+        70% { r: 10.5; opacity: 0.0; }
+        100% { r: 10.5; opacity: 0.0; }
+      }
+      @keyframes pulseCore {
+        0%, 100% { opacity: 1; }
+        50% { opacity: 0.55; }
+      }
+      @keyframes barBreathe {
+        0%, 100% { opacity: 0.45; }
+        50% { opacity: 0.85; }
+      }
+      @keyframes pillShine {
+        0%, 100% { opacity: 0.92; }
+        50% { opacity: 1.0; }
+      }
+      .wave-main {
+        stroke-dasharray: 280 40;
+        animation: waveFlow 7.5s linear infinite;
+      }
+      .wave-sub {
+        stroke-dasharray: 180 80;
+        animation: waveFlowSlow 10s linear infinite;
+      }
+      .live-ring {
+        animation: pulseRing 2.2s ease-out infinite;
+      }
+      .live-core {
+        animation: pulseCore 2.2s ease-in-out infinite;
+      }
+      .lob-bar {
+        animation: barBreathe 3.8s ease-in-out infinite;
+      }
+      .pill-glow {
+        animation: pillShine 4.5s ease-in-out infinite;
+      }
+    ]]></style>
+  </defs>
+
+  <g clip-path="url(#heroClip)">
+    <rect x="0" y="0" width="1200" height="280" fill="url(#heroBg)" />
+    <rect x="0" y="0" width="1200" height="280" fill="url(#gridPat)" />
+    <rect x="0" y="0" width="1200" height="280" fill="url(#glowCyan)" />
+    <rect x="0" y="0" width="1200" height="280" fill="url(#glowEmerald)" />
+
+    <!-- Animated alpha & LOB waves -->
+    <path d="M 0 245 C 140 236, 210 212, 340 202 C 470 192, 560 220, 690 176 C 810 136, 900 154, 1020 112 C 1095 86, 1145 72, 1200 58"
+          fill="none" stroke="url(#alphaWave)" stroke-width="2.6" class="wave-main" />
+    <path d="M 0 260 C 160 250, 270 232, 410 238 C 540 244, 650 196, 780 190 C 900 184, 980 162, 1200 132"
+          fill="none" stroke="url(#lobWave)" stroke-width="1.8" class="wave-sub" />
+
+    <!-- Stylized L2 Order Book Depth Panel on right -->
+    <rect x="936" y="34" width="228" height="202" rx="12" fill="#0A1324" fill-opacity="0.72" stroke="#1E293B" stroke-width="1.2" />
+    <text x="952" y="51" fill="#64748B" font-size="10" font-weight="700" letter-spacing="1.1"
+          font-family="JetBrains Mono, Consolas, monospace">L2 ORDER BOOK DEPTH</text>
+    <rect x="994" y="60" width="152" height="10" rx="3" fill="url(#askGrad)" opacity="0.65" class="lob-bar" style="animation-delay:0.00s" /><rect x="1024" y="75" width="122" height="10" rx="3" fill="url(#askGrad)" opacity="0.65" class="lob-bar" style="animation-delay:0.35s" /><rect x="1052" y="90" width="94" height="10" rx="3" fill="url(#askGrad)" opacity="0.65" class="lob-bar" style="animation-delay:0.70s" /><rect x="1078" y="105" width="68" height="10" rx="3" fill="url(#askGrad)" opacity="0.65" class="lob-bar" style="animation-delay:1.05s" /><rect x="1100" y="120" width="46" height="10" rx="3" fill="url(#askGrad)" opacity="0.65" class="lob-bar" style="animation-delay:1.40s" /><rect x="1092" y="146" width="54" height="10" rx="3" fill="url(#bidGrad)" opacity="0.70" class="lob-bar" style="animation-delay:0.20s" /><rect x="1068" y="161" width="78" height="10" rx="3" fill="url(#bidGrad)" opacity="0.70" class="lob-bar" style="animation-delay:0.55s" /><rect x="1038" y="176" width="108" height="10" rx="3" fill="url(#bidGrad)" opacity="0.70" class="lob-bar" style="animation-delay:0.90s" /><rect x="1008" y="191" width="138" height="10" rx="3" fill="url(#bidGrad)" opacity="0.70" class="lob-bar" style="animation-delay:1.25s" /><rect x="982" y="206" width="164" height="10" rx="3" fill="url(#bidGrad)" opacity="0.70" class="lob-bar" style="animation-delay:1.60s" />
+    <line x1="952" y1="138" x2="1148" y2="138" stroke="#38BDF8" stroke-dasharray="4 4" stroke-opacity="0.55" stroke-width="1" />
+    <text x="952" y="135" fill="#38BDF8" font-size="9.2" font-family="JetBrains Mono, Consolas, monospace">MID SPREAD</text>
+    <text x="952" y="227" fill="#64748B" font-size="9.2" font-family="JetBrains Mono, Consolas, monospace">SIMULATED · BINANCE CALIBRATED</text>
+
+    <!-- Live Verified Status Badge -->
+    <rect x="44" y="32" width="386" height="28" rx="14" fill="#064E3B" fill-opacity="0.72" stroke="#10B981" stroke-opacity="0.65" stroke-width="1.1" />
+    <circle cx="62" cy="46" r="4.5" fill="none" stroke="#10B981" stroke-width="1.5" class="live-ring" />
+    <circle cx="62" cy="46" r="4.2" fill="#10B981" class="live-core" />
+    <text x="76" y="50" fill="#ECFDF5" font-size="11" font-weight="700" letter-spacing="0.7"
+          font-family="JetBrains Mono, Consolas, monospace">FULL CSI 800 VERIFIED · 0 P0 / 0 P1 AUDIT PASS</text>
+
+    <!-- Main Title & Bilingual Subtitle -->
+    <text x="44" y="118" fill="url(#titleGrad)" font-size="48" font-weight="800" letter-spacing="-0.8"
+          font-family="Segoe UI, -apple-system, BlinkMacSystemFont, PingFang SC, Microsoft YaHei, sans-serif">AlphaLOB-Studio</text>
+    <text x="44" y="152" fill="#E2E8F0" font-size="17" font-weight="600"
+          font-family="Segoe UI, -apple-system, BlinkMacSystemFont, PingFang SC, Microsoft YaHei, sans-serif">Multi-Level Alpha Mining &amp; L2 Optimal Execution Platform</text>
+    <text x="44" y="177" fill="#94A3B8" font-size="13.5" font-weight="500"
+          font-family="Segoe UI, -apple-system, BlinkMacSystemFont, PingFang SC, Microsoft YaHei, sans-serif">多层级量价与订单簿量化平台 · 因果 Alpha 挖掘 · CVXPY 凸优化 · Numba L2 撮合与强化学习执行</text>
+
+    <!-- 4 Tech Stack Pills -->
+    <g class="pill-glow" style="animation-delay:0.00s"><rect x="44" y="208" width="170" height="32" rx="16" fill="#0F172A" fill-opacity="0.88" stroke="#38BDF8" stroke-opacity="0.55" stroke-width="1.2" /><circle cx="60" cy="224" r="4" fill="#38BDF8" /><text x="72" y="228.5" fill="#E2E8F0" font-size="12" font-weight="600" font-family="Segoe UI, -apple-system, BlinkMacSystemFont, PingFang SC, Microsoft YaHei, sans-serif">Polars + Parquet</text></g><g class="pill-glow" style="animation-delay:0.18s"><rect x="226" y="208" width="224" height="32" rx="16" fill="#0F172A" fill-opacity="0.88" stroke="#A78BFA" stroke-opacity="0.55" stroke-width="1.2" /><circle cx="242" cy="224" r="4" fill="#A78BFA" /><text x="254" y="228.5" fill="#E2E8F0" font-size="12" font-weight="600" font-family="Segoe UI, -apple-system, BlinkMacSystemFont, PingFang SC, Microsoft YaHei, sans-serif">PyTorch CUDA + AlphaGen PPO</text></g><g class="pill-glow" style="animation-delay:0.36s"><rect x="462" y="208" width="188" height="32" rx="16" fill="#0F172A" fill-opacity="0.88" stroke="#34D399" stroke-opacity="0.55" stroke-width="1.2" /><circle cx="478" cy="224" r="4" fill="#34D399" /><text x="490" y="228.5" fill="#E2E8F0" font-size="12" font-weight="600" font-family="Segoe UI, -apple-system, BlinkMacSystemFont, PingFang SC, Microsoft YaHei, sans-serif">CVXPY Power-1.5 Cone</text></g><g class="pill-glow" style="animation-delay:0.54s"><rect x="662" y="208" width="178" height="32" rx="16" fill="#0F172A" fill-opacity="0.88" stroke="#FBBF24" stroke-opacity="0.55" stroke-width="1.2" /><circle cx="678" cy="224" r="4" fill="#FBBF24" /><text x="690" y="228.5" fill="#E2E8F0" font-size="12" font-weight="600" font-family="Segoe UI, -apple-system, BlinkMacSystemFont, PingFang SC, Microsoft YaHei, sans-serif">Numba @njit L2 LOB</text></g>
+
+    <!-- Subtle Provenance Watermark -->
+    <text x="1164" y="260" text-anchor="end" fill="#64748B" font-size="10.5"
+          font-family="JetBrains Mono, Consolas, monospace">git:2f4ca0a · cfg:f89cfe8de11f · reports/metrics.json</text>
+  </g>
+  <rect x="1.5" y="1.5" width="1197" height="277" rx="16" fill="none" stroke="#1E293B" stroke-width="1.5" />
+</svg>

@@ -1,7 +1,7 @@
 # PROGRESS.md — AlphaLOB-Studio Task State Machine
 
-> **Status**: `FULL_CSI800_VERIFIED_DONE` at `2026-12-23 03:58 +08:00`
-> **Last Verified Code Baseline (Full CSI 800 + Weekly 5-Day Rebalance + Val-Only Kappa + GRU Memory Opt)**: `2f4ca0a` (`main`, 295 passed)
+> **Status**: `FULL_CSI800_DOCS_VISUALS_SYNCED` at `2026-12-23 08:32 +08:00`
+> **Last Verified Code Baseline (Full CSI 800 + Weekly 5-Day Rebalance + Val-Only Kappa + Animated Visual Docs)**: `7922c58` (`main`, 295 passed, CI green)
 > **Architecture Constitution**: `AGENTS.md` & frozen `alphalob/schema.py`.
 > **Quota-Safe Checkpointing**: Coordinator checkpoints `PROGRESS.md` + git commits at every Builder/Verifier milestone.
 
@@ -38,6 +38,7 @@ Status Legend: `PENDING` | `BUILDING` | `PAUSED_WIP` | `READY_FOR_VERIFY` | `VER
 | W5-AUD | 5 | Read-only Final Audit Round 2 (`AUDIT_VERDICT: PASS` — **0 P0 / 0 P1**) | - | Auditor (Read-Only) | **VERIFIED_DONE** | 1 | `reports/audit.md` | `8291d4a` |
 | UPG-1 | Upgrade | Weekly 5-day rebalance (`rebalance_freq_days=5`) + 2023 val-only `kappa` grid search (`configs/portfolio.yaml`, `optimizer.py`, `ashare_bt.py`, `run_pipeline.py`, `final_eval.py`) | Builders (Portfolio / Backtest / Pipeline) | Independent Verifier | **VERIFIED_DONE** | 0 | `reports/verifications/UPGRADE_WEEKLY_CSI800.md` | `89e0318` |
 | UPG-2 | Upgrade | Full CSI 800 download (`1,553/1,553` daily stocks) + GRU 2D `flat_x` memory refactor + `--reuse-factor-pool` test-lock guard + full E2E pipeline & single-pass OOS eval | Builders (GRU / Pipeline) / Coordinator | Read-Only Final Auditor | **VERIFIED_DONE** | 0 | `reports/audit.md` | `2f4ca0a` |
+| DOC-VIS | Docs | Data-driven animated SVG showcase generator (`scripts/render_readme_visuals.py` -> `assets/*.svg`), HTML-enhanced `README.md`, and synced `docs/design.md` | Builder (README Visuals & Docs) | Automated Gates (`test_w4_delivery` + `test_no_test_leak`) | **VERIFIED_DONE** | 0 | `tests/acceptance/test_w4_delivery.py` | `pending_commit` |
 
 ---
 

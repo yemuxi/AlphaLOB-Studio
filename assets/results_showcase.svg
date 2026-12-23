@@ -1,0 +1,188 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1200 520" width="1200" height="520" role="img" aria-label="AlphaLOB-Studio Verified Results Showcase">
+  <defs>
+    <linearGradient id="dashBg" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#070D19" />
+      <stop offset="100%" stop-color="#0C1629" />
+    </linearGradient>
+    <linearGradient id="accentEmerald" x1="0%" y1="0%" x2="100%" y2="0%">
+      <stop offset="0%" stop-color="#10B981" />
+      <stop offset="100%" stop-color="#34D399" />
+    </linearGradient>
+    <linearGradient id="accentViolet" x1="0%" y1="0%" x2="100%" y2="0%">
+      <stop offset="0%" stop-color="#6366F1" />
+      <stop offset="100%" stop-color="#A78BFA" />
+    </linearGradient>
+    <linearGradient id="accentCyan" x1="0%" y1="0%" x2="100%" y2="0%">
+      <stop offset="0%" stop-color="#0284C7" />
+      <stop offset="100%" stop-color="#38BDF8" />
+    </linearGradient>
+    <linearGradient id="accentAmber" x1="0%" y1="0%" x2="100%" y2="0%">
+      <stop offset="0%" stop-color="#F59E0B" />
+      <stop offset="100%" stop-color="#34D399" />
+    </linearGradient>
+    <style><![CDATA[
+      @keyframes drawLine {
+        0% { stroke-dashoffset: 680; }
+        100% { stroke-dashoffset: 0; }
+      }
+      @keyframes pulseHalo {
+        0% { r: 6; opacity: 0.95; }
+        70% { r: 15; opacity: 0.0; }
+        100% { r: 15; opacity: 0.0; }
+      }
+      @keyframes growBar {
+        0% { transform: scaleX(0.05); opacity: 0.35; }
+        100% { transform: scaleX(1.0); opacity: 1.0; }
+      }
+      @keyframes topShimmer {
+        0%, 100% { opacity: 0.72; }
+        50% { opacity: 1.0; }
+      }
+      .kappa-line {
+        stroke-dasharray: 680;
+        animation: drawLine 2.0s ease-out forwards;
+      }
+      .sel-pulse {
+        animation: pulseHalo 2.2s ease-out infinite;
+      }
+      .grow-bar {
+        transform-box: fill-box;
+        transform-origin: left center;
+        animation: growBar 1.1s ease-out both;
+      }
+      .kpi-accent {
+        animation: topShimmer 3.6s ease-in-out infinite;
+      }
+    ]]></style>
+  </defs>
+
+  <rect x="1.5" y="1.5" width="1197" height="517" rx="16" fill="url(#dashBg)" stroke="#1E293B" stroke-width="1.5" />
+
+  <!-- Dashboard Header -->
+  <text x="28" y="34" fill="#F8FAFC" font-size="15.5" font-weight="800" letter-spacing="0.6"
+        font-family="Segoe UI, -apple-system, BlinkMacSystemFont, PingFang SC, Microsoft YaHei, sans-serif">VERIFIED RESEARCH &amp; EXECUTION SHOWCASE</text>
+  <rect x="816" y="16" width="356" height="24" rx="12" fill="#0F203D" stroke="#38BDF8" stroke-opacity="0.45" stroke-width="1" />
+  <text x="994" y="32" text-anchor="middle" fill="#7DD3FC" font-size="10.2" font-weight="700" letter-spacing="0.5"
+        font-family="JetBrains Mono, Consolas, monospace">DATA-DRIVEN FROM reports/ · ZERO HARDCODING</text>
+
+  <!-- ==================== TOP ROW: 4 KPI CARDS ==================== -->
+
+  <!-- KPI 1: A-Share OOS Net Excess & IR -->
+  <rect x="28" y="52" width="274" height="130" rx="12" fill="#0F1A2E" stroke="#1E2D45" stroke-width="1.2" />
+  <rect x="28" y="52" width="274" height="3.5" rx="2" fill="url(#accentEmerald)" class="kpi-accent" />
+  <text x="44" y="74" fill="#94A3B8" font-size="10" font-weight="700" letter-spacing="0.7"
+        font-family="JetBrains Mono, Consolas, monospace">A-SHARE OOS NET EXCESS</text>
+  <text x="44" y="110" fill="#34D399" font-size="30" font-weight="800"
+        font-family="JetBrains Mono, Consolas, monospace">+3.78%</text>
+  <rect x="196" y="88" width="90" height="22" rx="6" fill="#064E3B" stroke="#10B981" stroke-opacity="0.6" stroke-width="1" />
+  <text x="241" y="103" text-anchor="middle" fill="#ECFDF5" font-size="11" font-weight="700"
+        font-family="JetBrains Mono, Consolas, monospace">IR 0.75</text>
+  <text x="44" y="133" fill="#E2E8F0" font-size="11"
+        font-family="JetBrains Mono, Consolas, monospace">Port +22.2% vs CSI800 +17.6%</text>
+  <text x="44" y="151" fill="#94A3B8" font-size="10.5"
+        font-family="JetBrains Mono, Consolas, monospace">MaxDD 11.55% · Turn 2.22%/d</text>
+  <text x="44" y="169" fill="#64748B" font-size="9.8"
+        font-family="JetBrains Mono, Consolas, monospace">5d Weekly · 30bps · Frozen κ=0.6</text>
+
+  <!-- KPI 2: RL Factor Pool & Ensemble -->
+  <rect x="318" y="52" width="274" height="130" rx="12" fill="#0F1A2E" stroke="#1E2D45" stroke-width="1.2" />
+  <rect x="318" y="52" width="274" height="3.5" rx="2" fill="url(#accentViolet)" class="kpi-accent" style="animation-delay:0.4s" />
+  <text x="334" y="74" fill="#94A3B8" font-size="10" font-weight="700" letter-spacing="0.7"
+        font-family="JetBrains Mono, Consolas, monospace">ALPHAGEN RL POOL &amp; ENSEMBLE</text>
+  <text x="334" y="110" fill="#C4B5FD" font-size="30" font-weight="800"
+        font-family="JetBrains Mono, Consolas, monospace">0.0737</text>
+  <rect x="470" y="88" width="106" height="22" rx="6" fill="#2E1065" stroke="#818CF8" stroke-opacity="0.65" stroke-width="1" />
+  <text x="523" y="103" text-anchor="middle" fill="#EDE9FE" font-size="11" font-weight="700"
+        font-family="JetBrains Mono, Consolas, monospace">ICIR 0.50</text>
+  <text x="334" y="133" fill="#E2E8F0" font-size="11"
+        font-family="JetBrains Mono, Consolas, monospace">Ens RankIC 0.0526 (ICIR 0.37)</text>
+  <text x="334" y="151" fill="#94A3B8" font-size="10"
+        font-family="JetBrains Mono, Consolas, monospace">12 Factors / 3,840 Trials · DSR 1.000</text>
+  <text x="334" y="169" fill="#64748B" font-size="9.8"
+        font-family="JetBrains Mono, Consolas, monospace">Ridge 0.032 · LGBM 0.042 · GRU 0.045</text>
+
+  <!-- KPI 3: Numba @njit L2 Engine -->
+  <rect x="608" y="52" width="274" height="130" rx="12" fill="#0F1A2E" stroke="#1E2D45" stroke-width="1.2" />
+  <rect x="608" y="52" width="274" height="3.5" rx="2" fill="url(#accentCyan)" class="kpi-accent" style="animation-delay:0.8s" />
+  <text x="624" y="74" fill="#94A3B8" font-size="10" font-weight="700" letter-spacing="0.7"
+        font-family="JetBrains Mono, Consolas, monospace">NUMBA @NJIT L2 ENGINE</text>
+  <rect x="794" y="61" width="76" height="17" rx="5" fill="#451A03" stroke="#F59E0B" stroke-opacity="0.7" stroke-width="0.9" />
+  <text x="832" y="73" text-anchor="middle" fill="#FDE68A" font-size="8.5" font-weight="700"
+        font-family="JetBrains Mono, Consolas, monospace">SIMULATED</text>
+  <text x="624" y="110" fill="#38BDF8" font-size="30" font-weight="800"
+        font-family="JetBrains Mono, Consolas, monospace">24.8x</text>
+  <rect x="748" y="88" width="118" height="22" rx="6" fill="#082F49" stroke="#38BDF8" stroke-opacity="0.6" stroke-width="1" />
+  <text x="807" y="103" text-anchor="middle" fill="#E0F2FE" font-size="10.8" font-weight="700"
+        font-family="JetBrains Mono, Consolas, monospace">3,157 万/s</text>
+  <text x="624" y="133" fill="#E2E8F0" font-size="10.8"
+        font-family="JetBrains Mono, Consolas, monospace">Warm 6.34ms vs Py 157.4ms</text>
+  <text x="624" y="151" fill="#94A3B8" font-size="10.3"
+        font-family="JetBrains Mono, Consolas, monospace">Bit-Exact: PASS (200k · Cold 496ms)</text>
+  <text x="624" y="169" fill="#FBBF24" font-size="9.5"
+        font-family="JetBrains Mono, Consolas, monospace">simulated=true · calibrated on Binance</text>
+
+  <!-- KPI 4: RL PPO Optimal Execution -->
+  <rect x="898" y="52" width="274" height="130" rx="12" fill="#0F1A2E" stroke="#1E2D45" stroke-width="1.2" />
+  <rect x="898" y="52" width="274" height="3.5" rx="2" fill="url(#accentAmber)" class="kpi-accent" style="animation-delay:1.2s" />
+  <text x="914" y="74" fill="#94A3B8" font-size="10" font-weight="700" letter-spacing="0.7"
+        font-family="JetBrains Mono, Consolas, monospace">RL PPO EXECUTION IS</text>
+  <rect x="1084" y="61" width="76" height="17" rx="5" fill="#451A03" stroke="#F59E0B" stroke-opacity="0.7" stroke-width="0.9" />
+  <text x="1122" y="73" text-anchor="middle" fill="#FDE68A" font-size="8.5" font-weight="700"
+        font-family="JetBrains Mono, Consolas, monospace">SIMULATED</text>
+  <text x="914" y="110" fill="#34D399" font-size="27" font-weight="800"
+        font-family="JetBrains Mono, Consolas, monospace">-0.44 bps</text>
+  <rect x="1082" y="88" width="74" height="22" rx="6" fill="#064E3B" stroke="#10B981" stroke-opacity="0.6" stroke-width="1" />
+  <text x="1119" y="103" text-anchor="middle" fill="#ECFDF5" font-size="10.5" font-weight="700"
+        font-family="JetBrains Mono, Consolas, monospace">vs TWAP</text>
+  <text x="914" y="133" fill="#E2E8F0" font-size="10.6"
+        font-family="JetBrains Mono, Consolas, monospace">95% CI [0.37, 0.52] · VWAP -0.44</text>
+  <text x="914" y="151" fill="#94A3B8" font-size="10.3"
+        font-family="JetBrains Mono, Consolas, monospace">Fill 87.0% vs 86.5% (72 eps)</text>
+  <text x="914" y="169" fill="#FBBF24" font-size="9.5"
+        font-family="JetBrains Mono, Consolas, monospace">simulated=true · Binance trades/depth</text>
+
+  <!-- ==================== BOTTOM LEFT: VAL-ONLY KAPPA GRID SEARCH ==================== -->
+  <rect x="28" y="196" width="564" height="276" rx="12" fill="#0F1A2E" stroke="#1E2D45" stroke-width="1.2" />
+  <text x="46" y="219" fill="#F8FAFC" font-size="13" font-weight="700"
+        font-family="Segoe UI, -apple-system, BlinkMacSystemFont, sans-serif">2023 Validation-Only κ Grid Search (5d Weekly Rebalance)</text>
+  <rect x="326" y="226" width="250" height="19" rx="5" fill="#064E3B" fill-opacity="0.7" stroke="#10B981" stroke-opacity="0.55" stroke-width="0.9" />
+  <text x="451" y="239" text-anchor="middle" fill="#A7F3D0" font-size="9.2" font-weight="700"
+        font-family="JetBrains Mono, Consolas, monospace">Frozen on Val Only (2023-01-03..2023-12-29)</text>
+  <text x="46" y="239" fill="#64748B" font-size="10"
+        font-family="JetBrains Mono, Consolas, monospace">Net Val IR vs Turnover Penalty κ</text>
+
+  <!-- Plot grid & zero line -->
+  <line x1="84.0" y1="418.0" x2="558.0" y2="418.0" stroke="#1E293B" stroke-width="1" /><text x="76.0" y="421.5" text-anchor="end" fill="#64748B" font-size="9.5" font-family="JetBrains Mono, Consolas, monospace">-1.00</text><line x1="84.0" y1="391.3" x2="558.0" y2="391.3" stroke="#1E293B" stroke-width="1" /><text x="76.0" y="394.8" text-anchor="end" fill="#64748B" font-size="9.5" font-family="JetBrains Mono, Consolas, monospace">-0.50</text><line x1="84.0" y1="364.7" x2="558.0" y2="364.7" stroke="#1E293B" stroke-width="1" /><text x="76.0" y="368.2" text-anchor="end" fill="#64748B" font-size="9.5" font-family="JetBrains Mono, Consolas, monospace">+0.00</text><line x1="84.0" y1="338.0" x2="558.0" y2="338.0" stroke="#1E293B" stroke-width="1" /><text x="76.0" y="341.5" text-anchor="end" fill="#64748B" font-size="9.5" font-family="JetBrains Mono, Consolas, monospace">+0.50</text><line x1="84.0" y1="311.3" x2="558.0" y2="311.3" stroke="#1E293B" stroke-width="1" /><text x="76.0" y="314.8" text-anchor="end" fill="#64748B" font-size="9.5" font-family="JetBrains Mono, Consolas, monospace">+1.00</text><line x1="84.0" y1="284.7" x2="558.0" y2="284.7" stroke="#1E293B" stroke-width="1" /><text x="76.0" y="288.2" text-anchor="end" fill="#64748B" font-size="9.5" font-family="JetBrains Mono, Consolas, monospace">+1.50</text><line x1="84.0" y1="258.0" x2="558.0" y2="258.0" stroke="#1E293B" stroke-width="1" /><text x="76.0" y="261.5" text-anchor="end" fill="#64748B" font-size="9.5" font-family="JetBrains Mono, Consolas, monospace">+2.00</text>
+  <line x1="84.0" y1="364.7" x2="558.0" y2="364.7" stroke="#64748B" stroke-dasharray="5 4" stroke-width="1.2" />
+  <polyline points="110.0,394.3 180.3,394.3 250.7,394.3 321.0,382.6 391.3,355.9 461.7,308.6 532.0,323.0" fill="none" stroke="#38BDF8" stroke-width="2.6" stroke-linejoin="round" stroke-linecap="round" class="kappa-line" />
+  <rect x="96.0" y="364.7" width="28" height="29.6" rx="4" fill="#F43F5E" fill-opacity="0.22" /><text x="110.0" y="434.0" text-anchor="middle" fill="#94A3B8" font-size="10" font-weight="500" font-family="JetBrains Mono, Consolas, monospace">0.003</text><circle cx="110.0" cy="394.3" r="4" fill="#FB7185" stroke="#0B1220" stroke-width="1.4" /><text x="110.0" y="410.3" text-anchor="middle" fill="#CBD5E1" font-size="9.5" font-family="JetBrains Mono, Consolas, monospace">-0.56</text><rect x="166.3" y="364.7" width="28" height="29.6" rx="4" fill="#F43F5E" fill-opacity="0.22" /><text x="180.3" y="434.0" text-anchor="middle" fill="#94A3B8" font-size="10" font-weight="500" font-family="JetBrains Mono, Consolas, monospace">0.02</text><circle cx="180.3" cy="394.3" r="4" fill="#FB7185" stroke="#0B1220" stroke-width="1.4" /><text x="180.3" y="410.3" text-anchor="middle" fill="#CBD5E1" font-size="9.5" font-family="JetBrains Mono, Consolas, monospace">-0.56</text><rect x="236.7" y="364.7" width="28" height="29.6" rx="4" fill="#F43F5E" fill-opacity="0.22" /><text x="250.7" y="434.0" text-anchor="middle" fill="#94A3B8" font-size="10" font-weight="500" font-family="JetBrains Mono, Consolas, monospace">0.05</text><circle cx="250.7" cy="394.3" r="4" fill="#FB7185" stroke="#0B1220" stroke-width="1.4" /><text x="250.7" y="410.3" text-anchor="middle" fill="#CBD5E1" font-size="9.5" font-family="JetBrains Mono, Consolas, monospace">-0.56</text><rect x="307.0" y="364.7" width="28" height="18.0" rx="4" fill="#F43F5E" fill-opacity="0.22" /><text x="321.0" y="434.0" text-anchor="middle" fill="#94A3B8" font-size="10" font-weight="500" font-family="JetBrains Mono, Consolas, monospace">0.15</text><circle cx="321.0" cy="382.6" r="4" fill="#FB7185" stroke="#0B1220" stroke-width="1.4" /><text x="321.0" y="398.6" text-anchor="middle" fill="#CBD5E1" font-size="9.5" font-family="JetBrains Mono, Consolas, monospace">-0.34</text><rect x="377.3" y="355.9" width="28" height="8.8" rx="4" fill="#38BDF8" fill-opacity="0.22" /><text x="391.3" y="434.0" text-anchor="middle" fill="#94A3B8" font-size="10" font-weight="500" font-family="JetBrains Mono, Consolas, monospace">0.3</text><circle cx="391.3" cy="355.9" r="4" fill="#38BDF8" stroke="#0B1220" stroke-width="1.4" /><text x="391.3" y="344.9" text-anchor="middle" fill="#CBD5E1" font-size="9.5" font-family="JetBrains Mono, Consolas, monospace">+0.17</text><rect x="447.7" y="308.6" width="28" height="56.1" rx="4" fill="#10B981" fill-opacity="0.42" /><text x="461.7" y="434.0" text-anchor="middle" fill="#34D399" font-size="10" font-weight="700" font-family="JetBrains Mono, Consolas, monospace">0.6</text><circle cx="461.7" cy="308.6" r="9" fill="none" stroke="#34D399" stroke-width="2" class="sel-pulse" /><circle cx="461.7" cy="308.6" r="5.5" fill="#10B981" stroke="#ECFDF5" stroke-width="1.8" /><rect x="518.0" y="323.0" width="28" height="41.7" rx="4" fill="#38BDF8" fill-opacity="0.22" /><text x="532.0" y="434.0" text-anchor="middle" fill="#94A3B8" font-size="10" font-weight="500" font-family="JetBrains Mono, Consolas, monospace">1</text><circle cx="532.0" cy="323.0" r="4" fill="#38BDF8" stroke="#0B1220" stroke-width="1.4" /><text x="532.0" y="312.0" text-anchor="middle" fill="#CBD5E1" font-size="9.5" font-family="JetBrains Mono, Consolas, monospace">+0.78</text>
+  <rect x="373.7" y="272.6" width="174" height="22" rx="6" fill="#064E3B" stroke="#10B981" stroke-width="1.1" /><text x="460.7" y="287.1" text-anchor="middle" fill="#ECFDF5" font-size="10" font-weight="700" font-family="JetBrains Mono, Consolas, monospace">★ Selected κ=0.6 (IR +1.05)</text>
+
+  <text x="46" y="458" fill="#94A3B8" font-size="10"
+        font-family="JetBrains Mono, Consolas, monospace">Criterion: max_val_net_ir · Test Split Locked · Val Turnover 5.99% → 2.50%/d</text>
+
+  <!-- ==================== BOTTOM RIGHT TOP: BARRA CNE-LIKE ATTRIBUTION ==================== -->
+  <rect x="608" y="196" width="564" height="132" rx="12" fill="#0F1A2E" stroke="#1E2D45" stroke-width="1.2" />
+  <text x="626" y="219" fill="#F8FAFC" font-size="12.8" font-weight="700"
+        font-family="Segoe UI, -apple-system, BlinkMacSystemFont, sans-serif">CNE-Like Barra Active Return Attribution</text>
+  <rect x="974" y="205" width="182" height="19" rx="5" fill="#1E293B" stroke="#475569" stroke-width="0.9" />
+  <text x="1065" y="218" text-anchor="middle" fill="#CBD5E1" font-size="9.2" font-weight="600"
+        font-family="JetBrains Mono, Consolas, monospace">Self-constructed CNE-like</text>
+  <text x="714" y="248.0" text-anchor="end" fill="#CBD5E1" font-size="10.8" font-weight="600" font-family="Segoe UI, -apple-system, BlinkMacSystemFont, sans-serif">Specific Alpha</text><rect x="724.0" y="236.0" width="342.0" height="15" rx="4" fill="#162238" /><rect x="724.0" y="236.0" width="342.0" height="15" rx="4" fill="#10B981" class="grow-bar" style="animation-delay:0.00s" /><text x="1076.0" y="247.5" fill="#F8FAFC" font-size="10.5" font-weight="700" font-family="JetBrains Mono, Consolas, monospace">+7.19%</text><text x="714" y="272.0" text-anchor="end" fill="#CBD5E1" font-size="10.8" font-weight="600" font-family="Segoe UI, -apple-system, BlinkMacSystemFont, sans-serif">Style (5 CNE)</text><rect x="724.0" y="260.0" width="342.0" height="15" rx="4" fill="#162238" /><rect x="724.0" y="260.0" width="107.6" height="15" rx="4" fill="#38BDF8" class="grow-bar" style="animation-delay:0.14s" /><text x="1076.0" y="271.5" fill="#F8FAFC" font-size="10.5" font-weight="700" font-family="JetBrains Mono, Consolas, monospace">+2.26%</text><text x="714" y="296.0" text-anchor="end" fill="#CBD5E1" font-size="10.8" font-weight="600" font-family="Segoe UI, -apple-system, BlinkMacSystemFont, sans-serif">Industry</text><rect x="724.0" y="284.0" width="342.0" height="15" rx="4" fill="#162238" /><rect x="724.0" y="284.0" width="50.3" height="15" rx="4" fill="#818CF8" class="grow-bar" style="animation-delay:0.28s" /><text x="1076.0" y="295.5" fill="#F8FAFC" font-size="10.5" font-weight="700" font-family="JetBrains Mono, Consolas, monospace">+1.06%</text>
+  <text x="626" y="317" fill="#94A3B8" font-size="9.8"
+        font-family="JetBrains Mono, Consolas, monospace">Cum Active +10.51% · Alpha Share 68.4% · Identity Error 4.2e-17</text>
+
+  <!-- ==================== BOTTOM RIGHT BOTTOM: CRYPTO L2 EXECUTION IS ==================== -->
+  <rect x="608" y="340" width="564" height="132" rx="12" fill="#0F1A2E" stroke="#1E2D45" stroke-width="1.2" />
+  <text x="626" y="362" fill="#F8FAFC" font-size="12.8" font-weight="700"
+        font-family="Segoe UI, -apple-system, BlinkMacSystemFont, sans-serif">Crypto L2 Execution IS (bps · lower is better)</text>
+  <rect x="928" y="348" width="228" height="19" rx="5" fill="#451A03" stroke="#F59E0B" stroke-opacity="0.7" stroke-width="0.9" />
+  <text x="1042" y="361" text-anchor="middle" fill="#FDE68A" font-size="9" font-weight="700"
+        font-family="JetBrains Mono, Consolas, monospace">simulated=true · Binance calibrated</text>
+  <text x="714" y="387.5" text-anchor="end" fill="#CBD5E1" font-size="10.5" font-weight="600" font-family="Segoe UI, -apple-system, BlinkMacSystemFont, sans-serif">TWAP</text><rect x="724.0" y="376.0" width="290" height="14" rx="4" fill="#162238" /><rect x="724.0" y="376.0" width="290.0" height="14" rx="4" fill="#64748B" class="grow-bar" style="animation-delay:0.00s" /><text x="1022.0" y="387.0" fill="#E2E8F0" font-size="10" font-weight="500" font-family="JetBrains Mono, Consolas, monospace">0.712 bps · 86.5%</text><text x="714" y="408.5" text-anchor="end" fill="#CBD5E1" font-size="10.5" font-weight="600" font-family="Segoe UI, -apple-system, BlinkMacSystemFont, sans-serif">VWAP</text><rect x="724.0" y="397.0" width="290" height="14" rx="4" fill="#162238" /><rect x="724.0" y="397.0" width="289.7" height="14" rx="4" fill="#64748B" class="grow-bar" style="animation-delay:0.12s" /><text x="1022.0" y="408.0" fill="#E2E8F0" font-size="10" font-weight="500" font-family="JetBrains Mono, Consolas, monospace">0.712 bps · 86.5%</text><text x="714" y="429.5" text-anchor="end" fill="#CBD5E1" font-size="10.5" font-weight="600" font-family="Segoe UI, -apple-system, BlinkMacSystemFont, sans-serif">Almgren-Chriss</text><rect x="724.0" y="418.0" width="290" height="14" rx="4" fill="#162238" /><rect x="724.0" y="418.0" width="265.3" height="14" rx="4" fill="#38BDF8" class="grow-bar" style="animation-delay:0.24s" /><text x="1022.0" y="429.0" fill="#E2E8F0" font-size="10" font-weight="500" font-family="JetBrains Mono, Consolas, monospace">0.652 bps · 87.8%</text><text x="714" y="450.5" text-anchor="end" fill="#34D399" font-size="10.5" font-weight="700" font-family="Segoe UI, -apple-system, BlinkMacSystemFont, sans-serif">RL PPO (Ours)</text><rect x="724.0" y="439.0" width="290" height="14" rx="4" fill="#162238" /><rect x="724.0" y="439.0" width="109.8" height="14" rx="4" fill="#10B981" class="grow-bar" style="animation-delay:0.36s" /><text x="1022.0" y="450.0" fill="#34D399" font-size="10" font-weight="700" font-family="JetBrains Mono, Consolas, monospace">0.270 bps · 87.0%</text>
+
+  <!-- ==================== PROVENANCE AUDIT FOOTER ==================== -->
+  <rect x="28" y="482" width="1144" height="26" rx="7" fill="#0A1324" stroke="#1E293B" stroke-width="1" />
+  <text x="600" y="499" text-anchor="middle" fill="#94A3B8" font-size="10"
+        font-family="JetBrains Mono, Consolas, monospace">git:2f4ca0a  ·  cfg:f89cfe8de11f  ·  provisional:false  ·  n_trials:3,840  ·  A-Share Test: 2024-01-02..2025-12-31  ·  Crypto Test: 2024-12-08..2024-12-10  ·  Source: reports/metrics.json</text>
+</svg>

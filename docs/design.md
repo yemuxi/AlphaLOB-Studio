@@ -34,6 +34,14 @@ This document summarizes the engineering invariants, mathematical formulations, 
      - **Holm-Bonferroni** step-down adjusted p-values over `n_trials` total trials.
      - **Deflated Sharpe Ratio (DSR)** following Bailey & López de Prado (2014) with skewness/kurtosis-adjusted standard error and Euler-Mascheroni expected maximum Sharpe null.
 
+### 2.4 Memory-Optimized Causal 2D `flat_x` GRU Windowing (`alphalob/models/gru.py`)
+- Naive per-sample sequence materialization builds a dense 3D tensor of shape $(N_{\text{samples}}, L, F)$ in host RAM. On the full 1,553-stock CSI 800 panel (~2.1M active stock-days, $L = 20$, $F \approx 30$), a materialized 3D tensor plus intermediate copies requires gigabytes of redundant memory and risks OOM on workstation GPUs/hosts.
+- `GRUAlphaModel._build_causal_sequence_index` replaces the 3D tensor with a compact 2D `float32` array `flat_x` of shape $(N_{\text{padded}}, F)$ and a 1D `int64` index array `end_indices`:
+  1. The panel is filtered strictly to `date <= max(target_dates)` and sorted deterministically by `(code, date)`.
+  2. Contiguous per-stock slices are located via Polars run-length encoding (`rle()`). For each stock, only the exact causal history spanning `[first_sel - (seq_len - 1), last_sel]` is retained and preceded by `seq_len - 1` explicit zero-padding rows.
+  3. Mini-batches gather sliding windows on the fly via vectorized indexing `flat_x[batch_end_idx[:, None] + offsets[None, :]]` where `offsets = np.arange(-seq_len + 1, 1)`.
+- Because each stock's block is separated by `seq_len - 1` zero rows, gathered windows **never bleed across stock boundaries** and remain bit-exact with standard per-stock left-padded causal sequences while reducing peak memory footprint by ~40x (~`seq_len`x sequence deduplication plus column-wise $O(N)$ train-only normalization).
+
 ---
 
 ## 3. CVXPY Enhanced-Index Convex Portfolio Optimization
@@ -53,6 +61,15 @@ subject to:
 - The market-impact term $\sum |w_i - w_{t-1,i}|^{1.5}$ is formulated as a disciplined convex power cone (`cp.power(t, 1.5)` with epigraph $|w - w_{t-1}| \le t$).
 - Conic solvers (`CLARABEL`, `SCS`) are executed first for the exact power-1.5 cone; QP-only fallback (`OSQP`) uses a convex quadratic surrogate only if conic solvers fail; an L1 soft-slack relaxation pass and bounded simplex projection ensure graceful feasibility under extreme tradability lock regimes.
 - Covariance $\Sigma_t$ is estimated causally via `estimate_multifactor_cov` using strictly historical returns $\le t$ and projected to symmetric positive semi-definite form (`_ensure_psd`).
+
+### 3.1 Weekly 5-Day Rebalance Cadence & 2023 Validation-Only `kappa` Grid Search
+- Because the prediction target is a 5-trading-day forward excess return (`label_horizon_days: 5`), daily rebalancing turns over stale signal noise and incurs severe A-share transaction cost drag (`cost_bps_two_side: 30.0`).
+- `configs/portfolio.yaml` aligns portfolio execution to a weekly trading cadence (`backtest.rebalance_freq_days: 5`), holding drifted weights between scheduled rebalance dates while still enforcing daily mark-to-market NAV accounting, `T+1`, board-aware limit-up/down locks, suspension locks, and the 5% daily turnover participation cap.
+- **Stage 4b Validation-Only `kappa` Selection (`scripts/run_pipeline.py`)**:
+  - Strictly under `allow_test=False` on `tv_fold.val_dates` (the 2023 validation split), Stage 4b sweeps `portfolio.kappa_grid` (`[0.003, 0.02, 0.05, 0.15, 0.30, 0.60, 1.00]`) through `optimize_portfolio_series` and `AShareBacktester` (`end_date=val_end_date`), recording every candidate's net excess return, IR, Sharpe, Max DD, daily turnover, and cost drag into `reports/val_kappa_search.json`.
+  - The winning turnover penalty `selected_kappa` is chosen by `max_val_net_ir` (with tie-breakers on net validation excess return and higher `kappa`) and frozen into `artifacts/models_bundle.pkl` alongside `rebalance_freq_days`.
+- **Single-Pass Frozen Consumption (`scripts/final_eval.py`)**:
+  - `scripts/final_eval.py` loads `selected_kappa` and `rebalance_freq_days` directly from `artifacts/models_bundle.pkl` without re-searching or re-fitting on test dates, guaranteeing zero hyperparameter leakage into the locked 2024–2025 out-of-sample test period.
 
 ---
 
@@ -87,3 +104,4 @@ subject to:
    - `scripts/make_metrics.py` aggregates all report JSON artifacts into `MetricProvenance` records (`alphalob/schema.py`).
    - `--check` verifies key completeness, numerical finiteness, on-disk `source_file` existence, valid `git_commit` / `config_hash` / `data_range` / `n_trials`, `simulated: true` on all synthetic L2/execution keys, and zero hardcoded numeric metric literals in `dashboard/` or `scripts/make_metrics.py`.
    - `--render-resume` generates Templates A/B/C strictly from `reports/metrics.json` with automatic `PROVISIONAL` warnings, L2 simulation disclosures, and honest robustness/decay framing when out-of-sample excess return or IR is non-positive.
+   - `scripts/render_readme_visuals.py` (standard-library-only CLI) renders the animated README SVG dashboards (`assets/hero_banner.svg`, `assets/why_and_architecture.svg`, `assets/results_showcase.svg`) strictly from `reports/` artifacts (`metrics.json`, `backtest_summary.json`, `val_kappa_search.json`, `barra_summary.json`, `execution_summary.json`, `factor_pool_summary.json`, `ablation.csv`) with zero hardcoded metrics, XML well-formedness validation, and automatic provenance/disclosure footers.
