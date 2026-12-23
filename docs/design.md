@@ -1,5 +1,7 @@
 # AlphaLOB-Studio Technical Design Document
 
+> 🌐 **English** | [简体中文](design.zh-CN.md) &nbsp;·&nbsp; [Back to README](../README.md)
+
 This document summarizes the engineering invariants, mathematical formulations, and anti-cheating safeguards implemented across AlphaLOB-Studio.
 
 ---

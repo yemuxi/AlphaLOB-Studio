@@ -10,6 +10,8 @@
   <a href="#metrics-provenance-table"><img src="https://img.shields.io/badge/Provenance-Zero%20Hardcoded%20Metrics-8B5CF6?style=flat" alt="Zero Hardcoded Metrics" /></a>
 </p>
 
+<p align="center">🌐 <b>English</b> &nbsp;|&nbsp; <a href="README.zh-CN.md">简体中文</a></p>
+
 <p align="center">
   <b><a href="#why--how--impact">Why · How · Impact</a></b> &nbsp;·&nbsp;
   <b><a href="#verified-results-showcase">Verified Results</a></b> &nbsp;·&nbsp;
@@ -26,7 +28,7 @@
 
 ## Why · How · Impact
 
-> **AlphaLOB-Studio** 是一个纯 Python 高性能多层级量化研究（QR）与量化开发（QD）一体化平台：将 **A 股中证 800 多频量价 Alpha 挖掘与 CVXPY 凸优化组合管理** 与 **Numba `@njit` L2 限价订单簿撮合引擎及强化学习最优执行** 统一在同一套严格防未来函数（Zero Look-Ahead）、测试集机械加锁（Single-Read Test Lock）与可追溯指标体系之下。
+> **AlphaLOB-Studio** is a pure-Python, high-performance quantitative research (QR) and quantitative development (QD) platform that unifies **CSI 800 multi-frequency alpha mining and CVXPY convex portfolio optimization** with a **Numba `@njit` L2 limit order book matching engine and reinforcement-learning optimal execution**—all governed by strict zero look-ahead causality, a mechanically enforced single-read test-period lock, and end-to-end metric provenance.
 
 <div align="center">
   <img src="assets/why_and_architecture.svg" alt="Why We Built It, How We Engineered It, and Verified Impact" width="100%" />
@@ -180,7 +182,7 @@ All headline figures are produced exclusively by `scripts/make_metrics.py` into 
 - **Test-Period Single-Read Lock**: All data loaders, splitters, mining evaluators, and execution suites default to `allow_test=False` and raise `PermissionError` on test-split access. `tests/test_no_test_leak.py` statically audits every `.py` file via AST to prove `allow_test=True` appears **exclusively** in `scripts/final_eval.py`.
 - **Automated Future-Data Perturbation Gate**: Every registered factor in `alphalob/factors/` declares its `lookback` and passes `tests/lookahead/test_perturbation.py`, verifying that arbitrary perturbations to dates `> t` leave all historical outputs at `<= t` bit-for-bit identical.
 - **Validation-Only `kappa` Freezing**: Turnover penalty `kappa` in CVXPY is selected strictly on the 2023 validation split (`reports/val_kappa_search.json`, maximizing net validation IR under weekly 5-day rebalance) and frozen into `artifacts/models_bundle.pkl` before `scripts/final_eval.py` reads the locked test split once.
-- **Full Technical Specification**: See [docs/design.md](docs/design.md) for mathematical formulations, memory-optimized 2D `flat_x` GRU windowing, conic optimization details, and queue-position mechanics.
+- **Full Technical Specification & Audit**: See [docs/design.md](docs/design.md) ([Simplified Chinese](docs/design.zh-CN.md)) for mathematical formulations, memory-optimized 2D `flat_x` GRU windowing, conic optimization details, and queue-position mechanics, and inspect [reports/metrics.json](reports/metrics.json) and [reports/audit.md](reports/audit.md) for machine-verified provenance and read-only audit records.
 
 </details>
 
